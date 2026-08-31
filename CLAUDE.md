@@ -56,8 +56,13 @@ deixa em `X` — `DivFreq.counter` e o banco de registradores inteiro. Sem isso 
 lugar (H-01 e H-02 em `BUGS.md`). Ele também sobrescreve `DivFreq.FREQ` para 1: o valor real,
 10.000.000, daria 10M ciclos de fonte por ciclo de CPU.
 
-Como o compilador nunca emite `HALT`, o fim de programa é detectado ao buscar uma palavra de ROM não
-inicializada. Fora do simulador esse `X` é zero, e o comportamento muda — ver H-03.
+O fim de programa é detectado pelo sinal `halt` (o compilador emite `HALT` no fim do `main`). O
+detector é necessário porque **o `HALT` do hardware não para de verdade**: com o botão pressionado —
+o padrão deste testbench — `ProgramCounter.v:23-27` zera o PC e reinicia o programa. Ver **H-04**,
+que continua aberto e é o que falta para o `HALT` valer também na placa.
+
+Há um segundo detector, legado, para binários gerados antes dessa mudança: sem instrução de parada,
+o PC passa da última instrução e busca uma palavra de ROM não inicializada (`X`).
 
 ---
 
@@ -149,7 +154,7 @@ lugar nenhum.
 | `011011` | LI | — | ✔ | ✔ | rt | ⚠️ estende com **zero**, não com sinal |
 | `011100` | J | — | | | — | ✅ |
 | `011101` | JAL | — | | ✔ | **31** | ✅ |
-| `011110` | HALT | — | | | — | ⚠️ semântica depende do botão (H-04) |
+| `011110` | HALT | — | | | — | 💥 **emitido por todos os programas**; com o botão pressionado reinicia em vez de parar (H-04) |
 | `011111` | OUTPUTMEM | `1111` | | | — | 💥 ULA `1111` indefinida → só mostra `ram[0]` |
 | `100000` | OUTPUTREG | `1111` | | | — | ✅ |
 | `100001` | OUTPUT RESET | — | | | — | |
@@ -242,10 +247,13 @@ verifica nada disso), usando só 32 dos 64 registradores:
 
 ## 7. Contrato com o compilador (`../Compiladores`)
 
-**Os 10 programas usam apenas 19 opcodes distintos**, e todos os 19 são decodificados corretamente,
+**Os 10 programas usam apenas 20 opcodes distintos**, e 19 deles são decodificados corretamente,
 com layout de campos batendo. É por isso que o sistema funciona:
 
-`ADD SUB MULT DIV SLT JR ADDI SUBI BEQ SLE LW SW J JAL OUTPUT INPUT SET DIVI SLETI`
+`ADD SUB MULT DIV SLT JR ADDI SUBI BEQ SLE LW SW J JAL OUTPUT INPUT SET DIVI SLETI` **`HALT`**
+
+O 20º, `HALT`, entrou com a correção do H-03 e é o único do conjunto ainda quebrado: na placa ele
+reinicia o programa em vez de encerrá-lo (**H-04**).
 
 Isso **corrige a moldura do `../Compiladores/BUGS.md`**: as 13 divergências de opcode do B-15, o
 `MULTI`→`OR` (B-03) e o `SETLCD` (B-16) são todos de instruções que **não aparecem em nenhum binário
@@ -267,16 +275,20 @@ contra `../Compiladores/binarios/`. **Todo resultado abaixo confere com o algori
 
 | Programa | Instr. | Entradas | Saídas | Ciclos | Correto |
 |---|---|---|---|---|---|
-| areaTriangulo | 18 | 6, 4 | 12 | 20 | ✔ |
-| volume | 24 | 2, 3, 4 | 24 | 26 | ✔ |
-| factorial | 50 | 5 | 1, 1, 2, 6, 24, **120** | 153 | ✔ recursão |
-| gcd | 51 | 48, 18 | **6** | 123 | ✔ recursão |
-| input | 52 | 4 | 1, 1, 1, 1, 2 | 51 | ✔ |
-| fibonacciI | 61 | 10 | **55** | 192 | ✔ |
-| primo | 72 | 7 | **1** | 73 | ✔ |
-| buscaArray | 77 | 10 20 30 40 50, busca 30 | **2** | 163 | ✔ |
-| inverterArray | 94 | 1..6 | 6, 5, 4, 3, 2, 1 | 310 | ✔ |
-| sort | 153 | 5 3 4 1 2 | 1, 2, 3, 4, 5 + 5 lixos | 715 | ✔ (ver nota) |
+| areaTriangulo | 19 | 6, 4 | 12 | 20 | ✔ |
+| volume | 25 | 2, 3, 4 | 24 | 26 | ✔ |
+| factorial | 51 | 5 | 1, 1, 2, 6, 24, **120** | 153 | ✔ recursão |
+| gcd | 52 | 48, 18 | **6** | 123 | ✔ recursão |
+| input | 53 | 4 | 1, 1, 1, 1, 2 | 51 | ✔ |
+| fibonacciI | 62 | 10 | **55** | 192 | ✔ |
+| primo | 73 | 7 | **1** | 73 | ✔ |
+| buscaArray | 78 | 10 20 30 40 50, busca 30 | **2** | 163 | ✔ |
+| inverterArray | 95 | 1..6 | 6, 5, 4, 3, 2, 1 | 310 | ✔ |
+| sort | 154 | 5 3 4 1 2 | 1, 2, 3, 4, 5 + 5 lixos | 715 | ✔ (ver nota) |
+
+A contagem de instruções inclui o `HALT` final (uma por programa, 662 no total). As contagens de
+ciclo **não mudaram** com ele: o `HALT` ocupa exatamente o ciclo em que antes se buscava a palavra
+não inicializada.
 
 Duas observações que **não são bugs de hardware**:
 
@@ -294,8 +306,12 @@ Duas observações que **não são bugs de hardware**:
 ## 9. Bugs conhecidos
 
 Ver **`BUGS.md`**, com a separação entre o que foi **confirmado executando** e o que é leitura de
-código. Os quatro que mais importam: H-05 (comparação sem sinal), H-03 (sem `HALT`, o programa
-reinicia para sempre), H-06 (só `BEQ` desvia), H-07 (endereço de RAM truncado sem aviso).
+código. Os quatro que mais importam: **H-04** (o `HALT` recém-emitido reinicia em vez de parar —
+virou o próximo da fila), H-05 (comparação sem sinal), H-06 (só `BEQ` desvia), H-07 (endereço de RAM
+truncado sem aviso).
+
+**Corrigido:** H-03 do lado do compilador — `HALT` passou a ser emitido no fim do `main`. Fechar de
+vez depende do H-04.
 
 ---
 

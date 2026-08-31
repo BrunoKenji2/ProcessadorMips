@@ -61,7 +61,21 @@ comportamento de qualquer programa que dependa da semântica atual — mas nenhu
 
 ---
 
-### H-03 — Sem `HALT`, o programa **reinicia para sempre** ✔
+### H-03 — Sem `HALT`, o programa **reinicia para sempre** ✔ — ⚠️ **PARCIALMENTE CORRIGIDO**
+
+> **Lado do compilador feito.** `../Compiladores/assembler.c` passa a emitir `HALT` no fim do `main`
+> e `binario.c` codifica o opcode `011110`. Os 10 binários foram regenerados (652 → 662 instruções)
+> e `sim/run.sh todos` termina por `FIM: HALT` com saídas e ciclos idênticos aos de antes.
+>
+> **Lado do hardware ainda aberto.** O `HALT` emitido só encerra de verdade quando **H-04** for
+> corrigido — com o botão pressionado, `ProgramCounter.v:23-27` zera o PC e o programa reinicia
+> exatamente como antes. Em simulação isso não aparece porque `sim/tb_cpu.v` ganhou um detector do
+> sinal `halt` que encerra a execução antes do reinício.
+>
+> Ou seja: **na placa o comportamento ainda é o descrito abaixo.** O que mudou é que agora existe
+> uma instrução explícita de parada para o hardware honrar.
+
+O registro original, para contexto:
 
 **Onde:** `ProgramCounter.v:37`, `ROMSinglePort.v:13`, e a ausência de `HALT` em
 `../Compiladores/assembler.c`
@@ -176,7 +190,11 @@ datapath.
 
 ---
 
-### H-04 — `HALT` reinicia o programa quando o botão está pressionado ✔
+### H-04 — `HALT` reinicia o programa quando o botão está pressionado ✔ — 🔴 **AGORA ATIVO**
+
+> **Mudou de latente para ativo.** Enquanto o compilador não emitia `HALT`, este bug não disparava
+> em programa nenhum. Agora **todos os 10 binários terminam com `HALT`**, então ele é alcançado em
+> toda execução. É o item que falta para fechar o H-03, e passou a ser o próximo da fila.
 
 **Onde:** `ProgramCounter.v:23-27`
 
@@ -384,8 +402,9 @@ DE2-115.
 
 ## Nota sobre "mas funciona"
 
-Os 10 programas rodam certo, e isso não é acaso: os 19 opcodes que eles usam estão todos corretos, e
+Os 10 programas rodam certo, e isso não é acaso: os 20 opcodes que eles usam estão todos corretos, e
 os campos batem com o datapath. O sistema foi construído e ajustado até esse caminho fechar.
+(Eram 19; `HALT` entrou com a correção do H-03 e é o único deles ainda quebrado — ver H-04.)
 
 O que os salva dos bugs acima é o perfil do corpus, não o projeto:
 
@@ -403,7 +422,9 @@ não com erro. É essa a diferença entre "funciona" e "está correto".
 1. **H-01** e **H-02** — sem reset, nada é simulável de forma confiável; é o que torna o resto
    depurável e testável em regressão.
 2. **H-05** — comparação com sinal. É o único que produz resultado errado em programa válido.
-3. **H-04** e depois **H-03** — nesta ordem: consertar o `HALT` antes de passar a emiti-lo.
+3. **H-04** — 🔴 **próximo da fila.** O `HALT` já é emitido (H-03 feito do lado do compilador),
+   então este virou o item que falta para o programa realmente encerrar na placa. A ordem
+   recomendada aqui era o inverso — emitir depois de consertar — e foi invertida na prática.
 4. **H-06** — junto com o B-01 do compilador; um sem o outro não completa a linguagem.
 5. **H-11** — `default` neutro, para que opcode desconhecido pare de virar escrita arbitrária.
 6. **H-07** e **H-14** — os tetos silenciosos (RAM e display).
