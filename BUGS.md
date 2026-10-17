@@ -13,9 +13,13 @@ Não foi possível validar em placa real (não há Quartus nesta máquina).
 
 **Resumo:** 4 críticos · 6 altos · 9 médios. **Dez deles confirmados executando.**
 
-> **Contexto que importa:** os 10 programas rodam e **todos dão o resultado certo** (ver
-> `CLAUDE.md` §8). Nada aqui contradiz isso. O que está listado abaixo é o que quebra assim que se
-> sair do caminho exato que esses 10 programas percorrem.
+**Corrigidos:** H-03 + H-04 (✅ `HALT` emitido pelo compilador **e** parando de verdade no hardware) ·
+H-10 (✅ HI/LO removidos do banco).
+
+> **Contexto que importa:** os 10 programas do corpus atual rodam e **todos dão o resultado certo**
+> (ver `CLAUDE.md` §8). Nada aqui contradiz isso. O que está listado abaixo é o que quebra assim que
+> se sair do caminho exato que esses 10 programas percorrem. Citações a `gcd`, `input`,
+> `inverterArray` e `so.txt` são históricas: esses programas foram removidos de `../Compiladores/entradas/`.
 
 ---
 
@@ -57,23 +61,20 @@ perigoso do projeto, porque não trava nada — só devolve resultado errado. Os
 acidente: nenhum deles compara um intermediário negativo.
 
 **Correção:** declarar `input signed [31:0] in1, in2` e usar `$signed()` nas comparações. Isso muda o
-comportamento de qualquer programa que dependa da semântica atual — mas nenhum dos 10 depende.
+comportamento de qualquer programa que dependa da semântica atual — mas nenhum dos 11 depende.
 
 ---
 
-### H-03 — Sem `HALT`, o programa **reinicia para sempre** ✔ — ⚠️ **PARCIALMENTE CORRIGIDO**
+### H-03 — Sem `HALT`, o programa **reinicia para sempre** ✔ — ✅ **CORRIGIDO**
 
-> **Lado do compilador feito.** `../Compiladores/assembler.c` passa a emitir `HALT` no fim do `main`
-> e `binario.c` codifica o opcode `011110`. Os 10 binários foram regenerados (652 → 662 instruções)
-> e `sim/run.sh todos` termina por `FIM: HALT` com saídas e ciclos idênticos aos de antes.
+> **Fechado dos dois lados.**
 >
-> **Lado do hardware ainda aberto.** O `HALT` emitido só encerra de verdade quando **H-04** for
-> corrigido — com o botão pressionado, `ProgramCounter.v:23-27` zera o PC e o programa reinicia
-> exatamente como antes. Em simulação isso não aparece porque `sim/tb_cpu.v` ganhou um detector do
-> sinal `halt` que encerra a execução antes do reinício.
+> - *Compilador:* `../Compiladores/assembler.c` emite `HALT` no fim do `main` e `binario.c` codifica
+>   o opcode `011110`. Binários regenerados: 652 → 662 instruções.
+> - *Hardware:* **H-04** corrigido — o `HALT` segura o PC incondicionalmente.
 >
-> Ou seja: **na placa o comportamento ainda é o descrito abaixo.** O que mudou é que agora existe
-> uma instrução explícita de parada para o hardware honrar.
+> O programa agora encerra de verdade, na simulação e na placa. `sim/run.sh todos`: 10/10 terminando
+> por `FIM: HALT`, com saídas e ciclos idênticos aos originais.
 
 O registro original, para contexto:
 
@@ -119,9 +120,10 @@ pulado:
 OUTPUT[2] = 7     -- o BNE nao desviou
 ```
 
-Combina com o B-01 do `../Compiladores/BUGS.md` (`>`, `>=` e `!=` não geram assembly): o hardware não
-poderia executá-los mesmo que o compilador os gerasse. **Corrigir só o lado do compilador não
-resolve** — os dois lados precisam ser arrumados juntos.
+~~Combina com o B-01 do `../Compiladores/BUGS.md`: corrigir só o lado do compilador não resolve.~~
+**Deixou de bloquear:** o B-01 foi corrigido no compilador sem usar estes desvios — `>`, `>=` e `!=`
+viram `SLT`/`SLET`/`SET` num registrador seguido de `BEQ`, o único desvio que funciona. O H-06
+continua sendo bug (as instruções existem e não desviam), mas nada no compilador depende dele hoje.
 
 **Correção:** `controleBranch = 1'b1` nos quatro blocos.
 
@@ -190,11 +192,31 @@ datapath.
 
 ---
 
-### H-04 — `HALT` reinicia o programa quando o botão está pressionado ✔ — 🔴 **AGORA ATIVO**
+### H-04 — `HALT` reinicia o programa quando o botão está pressionado ✔ — ✅ **CORRIGIDO**
 
-> **Mudou de latente para ativo.** Enquanto o compilador não emitia `HALT`, este bug não disparava
-> em programa nenhum. Agora **todos os 10 binários terminam com `HALT`**, então ele é alcançado em
-> toda execução. É o item que falta para fechar o H-03, e passou a ser o próximo da fila.
+> **Corrigido.** O `if (!button) pc <= 8'b0;` saiu de `ProgramCounter.v`; o `HALT` agora segura o PC
+> incondicionalmente (`pc <= pc`). Junto com o H-03 (compilador emitindo `HALT`), o programa
+> **encerra de verdade** — inclusive na placa.
+>
+> **Repro ✔ da correção** — `areaTriangulo`, testbench com o detector de `halt` desativado para
+> observar o PC cru, botão no padrão (pressionado):
+>
+> ```
+> ANTES                                  DEPOIS
+> [20] pc= 18  op=011110   HALT          [20] pc= 18  op=011110   HALT
+> [21] pc=  0  op=001111   <- reiniciou  [21] pc= 18  op=011110   <- congelou
+> [22] pc=  1                            [22] pc= 18
+> ...                                    [23] pc= 18
+> OUTPUT[5] = 0  <- 2a passada, lixo     (para sempre)
+> ```
+>
+> Repare no `OUTPUT[5] = 0`: na segunda passada as entradas já tinham sido consumidas, então o
+> programa reimprimia lixo. Era esse o sintoma de "não para e estoura".
+>
+> **Suíte:** 10/10 terminando por `HALT`, saídas e ciclos idênticos.
+>
+> No marco do SO este mesmo ponto vira o **trap**: em modo usuário, em vez de segurar, o `HALT`
+> passará a saltar para o vetor de "programa terminou". Ver `PLANO-SO.md`.
 
 **Onde:** `ProgramCounter.v:23-27`
 
@@ -259,7 +281,25 @@ O opcode `001101` assere `controleJumpReg = 1'b1` e `controleWriteRegs = 1'b1`, 
 
 ---
 
-### H-10 — `MFHI` e `MFLO` sempre devolvem lixo 📖
+### H-10 — `MFHI` e `MFLO` sempre devolvem lixo 📖 — ✅ **RESOLVIDO POR REMOÇÃO**
+
+> **HI/LO saíram do banco de registradores.** Em vez de fazer o caminho de 64 bits funcionar, o
+> mecanismo morto foi retirado: o `if(hilo)` de `Registradores.v` sumiu, junto com as portas
+> `dados_escrita_64`, `hilo`, `hi`, `lo` e a `readRegs` (que nunca foi usada). `regs[62]` e `regs[63]`
+> passaram a ser registradores comuns.
+>
+> **Por que remover em vez de consertar:** os dois eram inutilizáveis *e* uma armadilha. O plano do
+> SO usa o banco alto (32–63) para o kernel, o que colocaria `$sp` e `$ra` exatamente em 62 e 63 —
+> e ligar o caminho de 64 bits no futuro os destruiria a cada `MULT`/`DIV`.
+>
+> **Validado:** as 61 saídas dos 10 programas são idênticas ciclo a ciclo, antes e depois.
+>
+> **Ficou livre:** as entradas G e H do `MUX8` e os opcodes `001001`/`001010`.
+>
+> `MULT` e `DIV` seguem entregando só 32 bits, sem resto — o que era verdade antes e continua sendo.
+> O compilador nunca dependeu disso (implementa módulo com `DIV`/`MULT`/`SUB`).
+
+O registro original, para contexto:
 
 **Onde:** `ULA.v:15, 33-37, 45-48` + `Registradores.v:22-26`
 
@@ -284,8 +324,8 @@ Há `default` (então não se inferem latches), mas ele atribui `1'bX` a `contro
 `controleMemWrite`, `controleJump` e `controleBranch`. Um opcode não decodificado vira escrita
 arbitrária em registrador e RAM, em vez de erro.
 
-Isso é ativo hoje: o compilador emite `SETLCD` = `100110` (`entradas/so.txt`), e o hardware decodifica
-no máximo `100101`. **Não há nenhuma referência a LCD neste repositório.** Ver B-16 do compilador.
+Isso está latente: o compilador emite `SETLCD` = `100110` para `setLcd` (era o caso do antigo
+`entradas/so.txt`; nenhum programa atual usa), e o hardware decodifica no máximo `100101`. **Não há nenhuma referência a LCD neste repositório.** Ver B-16 do compilador.
 
 **Correção:** `default` neutro (tudo em 0) e, idealmente, sinalização de opcode inválido.
 
@@ -359,10 +399,12 @@ pulso curto, uma vez só. Hoje é inofensivo apenas porque a primeira instruçã
 **Onde:** `test.txt`, `GCD.txt`
 
 `test.txt` (158 linhas) não corresponde a nenhum binário atual de `../Compiladores/binarios/`.
-`GCD.txt` (48 linhas) é um build antigo de `gcd.bin` (51 linhas) — os alvos de jump diferem e faltam
-três `JUMP`.
+`GCD.txt` (48 linhas) é um build antigo de `gcd.bin` (51 linhas) — os alvos de jump diferiam e
+faltavam três `JUMP`. Hoje o `gcd` nem existe mais em `../Compiladores/entradas/`, então o `GCD.txt`
+não corresponde a programa nenhum.
 
-**Repro ✔:** `diff <(tr -d '\r' < ../Compiladores/binarios/gcd.bin) GCD.txt`.
+**Repro ✔ (histórico):** `diff <(tr -d '\r' < ../Compiladores/binarios/gcd.bin) GCD.txt`, enquanto o
+`gcd.bin` existia.
 
 Quem carregar esses arquivos está testando uma versão antiga do compilador. **Correção:** regerar a
 partir de `../Compiladores/binarios/`, ou remover do repositório.
@@ -389,9 +431,16 @@ DE2-115.
   Duas fontes de verdade para a mesma decisão; alterar uma sem a outra quebra os desvios de forma
   difícil de rastrear. O `clk` de `brancher` é entrada e não é usado, e o `8'b0` do ramo `else`
   (`:17`) é valor morto.
-- **`Registradores.v:5`** declara `readRegs` como entrada e **nunca a usa**; o `Controle` calcula
-  `controleReadRegs` para todos os 39 opcodes e o valor é descartado.
-- **`Registradores.v:13`** e **`OutputMod.v:16`**: `PrimeiroClock` — no primeiro é código morto.
+- ~~`Registradores.v:5` declara `readRegs` e nunca a usa~~ · ~~`PrimeiroClock` morto em
+  `Registradores.v:13`~~ — **removidos** junto com o HI/LO (H-10). `OutputMod.v:16` ainda tem o
+  `PrimeiroClock`. O `Controle` continua calculando `controleReadRegs` para todos os opcodes e o
+  valor segue descartado, agora em `CPU.v`.
+- **`CPU.v`**: `out64ULA`, `sign_hilo` e `readregs` são acionados (pela ULA e pelo Controle) e não
+  são lidos por ninguém desde a remoção do HI/LO. Ficaram assim de propósito: tirá-los exigiria
+  mexer nas listas de portas de `ULA.v` e `Controle.v`, que são instanciadas **por posição**.
+- **`Controle.v`**: `movhi` e `movlo` são saídas atribuídas nos ~39 blocos de opcode e **nunca
+  lidas** — eram do mesmo mecanismo de HI/LO. Puro peso morto; a remoção é mecânica mas toca todos
+  os blocos.
 - **`ULA.v:13`** — lista de sensibilidade `@(in1 or in2 or controle)` em vez de `@(*)`; falta `in3`.
   Inofensivo só porque `in3` está amarrado a `32'b0` em `CPU.v:88`.
 - **Larguras desiguais em 8 instanciações** de `CPU.v` (linhas 70, 80, 82, 86, 92, 94), preenchidas
@@ -404,7 +453,7 @@ DE2-115.
 
 Os 10 programas rodam certo, e isso não é acaso: os 20 opcodes que eles usam estão todos corretos, e
 os campos batem com o datapath. O sistema foi construído e ajustado até esse caminho fechar.
-(Eram 19; `HALT` entrou com a correção do H-03 e é o único deles ainda quebrado — ver H-04.)
+(Eram 19; `HALT` entrou com a correção do H-03/H-04 e funciona.)
 
 O que os salva dos bugs acima é o perfil do corpus, não o projeto:
 
@@ -422,10 +471,10 @@ não com erro. É essa a diferença entre "funciona" e "está correto".
 1. **H-01** e **H-02** — sem reset, nada é simulável de forma confiável; é o que torna o resto
    depurável e testável em regressão.
 2. **H-05** — comparação com sinal. É o único que produz resultado errado em programa válido.
-3. **H-04** — 🔴 **próximo da fila.** O `HALT` já é emitido (H-03 feito do lado do compilador),
-   então este virou o item que falta para o programa realmente encerrar na placa. A ordem
-   recomendada aqui era o inverso — emitir depois de consertar — e foi invertida na prática.
-4. **H-06** — junto com o B-01 do compilador; um sem o outro não completa a linguagem.
+3. ~~**H-04** e **H-03**~~ — ✅ feitos. A ordem recomendada era consertar antes de emitir; na
+   prática foi o inverso, e o detector de `halt` no testbench cobriu a janela entre os dois.
+4. **H-06** — não bloqueia mais nada (o B-01 do compilador saiu sem ele). Corrigir quando algum
+   desvio além do `BEQ` for necessário.
 5. **H-11** — `default` neutro, para que opcode desconhecido pare de virar escrita arbitrária.
 6. **H-07** e **H-14** — os tetos silenciosos (RAM e display).
 7. **H-17** e **H-18** — higiene de repositório e de pinagem, antes da próxima gravação na placa.

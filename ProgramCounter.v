@@ -22,8 +22,17 @@ module ProgramCounter(
     end
     else if (halt)
     begin
-      if ((!button))
-        pc <= 8'b0;
+      // HALT segura o PC INCONDICIONALMENTE.
+      //
+      // Antes havia um `if (!button) pc <= 8'b0;` aqui: com o KEY0 pressionado
+      // (button=0, que e o estado "avanca") o HALT ZERAVA o PC e reiniciava o
+      // programa em vez de encerra-lo. Era o H-04 do BUGS.md, e virou ativo
+      // quando o compilador passou a emitir HALT no fim de todo main.
+      //
+      // No marco do SO este e o ponto que vira trap: em modo usuario, em vez de
+      // segurar, o HALT passa a saltar para o vetor de "programa terminou".
+      // Ver PLANO-SO.md.
+      pc <= pc;
     end
     else if (reset)
       pc <= 8'b0;

@@ -31,8 +31,10 @@ wire [31:0] instrucao;
 wire [31:0] regvalue32;
 wire [31:0] in2ula;
 wire [63:0] value64;
-wire [31:0] hi;
-wire [31:0] lo;
+// `out64ULA`, `sign_hilo` e `readregs` continuam sendo acionados (pela ULA e pelo
+// Controle) mas nao sao mais lidos por ninguem, desde a remocao do HI/LO. Ficam
+// como estao para nao mexer nas listas de portas de ULA.v e Controle.v, que sao
+// instanciadas por posicao.
 wire writeregs;
 wire [5:0] addr_read_ram;
 wire [5:0] addr_write_ram;
@@ -75,11 +77,11 @@ ROMSinglePort rom_inst(addr_read_rom, clk, instrucao);
 
 Controle controle_inst(instrucao[31:26], controleULA, controleImediato, writeregs, readregs, controleRegWrite, controleMemWrite, controleJump, controleBranch, controleJumpReg, movhi, movlo, outuse, extent, OutputReset, inputuse, outreg, rTD, halt);
 
-Registradores registradores_inst(instrucao[25:20], instrucao[19:14], write_addr, clk, writeregs, readregs, regvalue32, out64ULA, rs, rt, rd, hi, lo, sign_hilo);
+Registradores registradores_inst(instrucao[25:20], instrucao[19:14], write_addr, clk, writeregs, regvalue32, rs, rt, rd);
 
 MUX mux_reg_write_addr(instrucao[19:14], instrucao[13:8], 6'b011111, 6'b0, rTD, write_addr);
 
-MUX8 mux_reg(out32ULA, outram, switches, instrucao[13:0], rs, JalAddress, hi, lo, controleRegWrite, regvalue32);
+MUX8 mux_reg(out32ULA, outram, switches, instrucao[13:0], rs, JalAddress, 32'b0, 32'b0, controleRegWrite, regvalue32);
 
 ExtensorBit14 extensor_inst(instrucao[13:0], imm32);
 
