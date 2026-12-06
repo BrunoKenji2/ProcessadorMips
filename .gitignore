@@ -1,0 +1,4 @@
+# Saidas de compilacao do Quartus (regeneradas a cada build)
+db/
+incremental_db/
+output_files/

@@ -1,0 +1,12 @@
+# Programas gravados no HD, nesta ordem: a linha N vira o programa N do diretorio.
+# Um nome de ../Compiladores/binarios/ (sem .bin) ou um caminho por linha.
+areaTriangulo
+imprime21
+primo
+contador
+potencia
+factorial
+buscaArray
+fibonacciI
+volume
+maiorArray
