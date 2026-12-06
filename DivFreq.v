@@ -1,11 +1,11 @@
 module DivFreq
-#(parameter FREQ = 10000000)
+#(parameter FREQ = 10000)
 (
     input clock,
     output reg clock_div
 );
 
-reg [26:0] counter;
+reg [26:0] counter = 27'd0;   // H-01: sem valor inicial nascia X na simulacao
 
 always @(posedge clock) 
 begin

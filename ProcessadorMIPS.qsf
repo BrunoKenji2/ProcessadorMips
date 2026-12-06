@@ -60,7 +60,7 @@ set_global_assignment -name OUTPUT_IO_TIMING_NEAR_END_VMEAS "HALF VCCIO" -rise
 set_global_assignment -name OUTPUT_IO_TIMING_NEAR_END_VMEAS "HALF VCCIO" -fall
 set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -rise
 set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -fall
-set_location_assignment PIN_M23 -to button
+set_location_assignment PIN_AB22 -to button
 set_location_assignment PIN_G18 -to display1[0]
 set_location_assignment PIN_F22 -to display1[1]
 set_location_assignment PIN_E17 -to display1[2]
@@ -75,23 +75,23 @@ set_location_assignment PIN_W22 -to display2[3]
 set_location_assignment PIN_W25 -to display2[4]
 set_location_assignment PIN_U23 -to display2[5]
 set_location_assignment PIN_U24 -to display2[6]
-set_location_assignment PIN_AB28 -to switches[0]
-set_location_assignment PIN_AC28 -to switches[1]
-set_location_assignment PIN_AC27 -to switches[2]
-set_location_assignment PIN_AD27 -to switches[3]
-set_location_assignment PIN_AB27 -to switches[4]
-set_location_assignment PIN_AC26 -to switches[5]
-set_location_assignment PIN_AD26 -to switches[6]
-set_location_assignment PIN_AB26 -to switches[7]
-set_location_assignment PIN_AC25 -to switches[8]
-set_location_assignment PIN_AB25 -to switches[9]
-set_location_assignment PIN_AC24 -to switches[10]
-set_location_assignment PIN_AB24 -to switches[11]
-set_location_assignment PIN_AB23 -to switches[12]
-set_location_assignment PIN_AA24 -to switches[13]
-set_location_assignment PIN_AA23 -to switches[14]
-set_location_assignment PIN_AA22 -to switches[15]
-set_location_assignment PIN_Y24 -to switches[16]
+set_location_assignment PIN_Y16 -to switches[0]
+set_location_assignment PIN_AD21 -to switches[1]
+set_location_assignment PIN_AE16 -to switches[2]
+set_location_assignment PIN_AD15 -to switches[3]
+set_location_assignment PIN_AE15 -to switches[4]
+set_location_assignment PIN_AC19 -to switches[5]
+set_location_assignment PIN_AF16 -to switches[6]
+set_location_assignment PIN_AD19 -to switches[7]
+set_location_assignment PIN_AF15 -to switches[8]
+set_location_assignment PIN_AF24 -to switches[9]
+set_location_assignment PIN_AE21 -to switches[10]
+set_location_assignment PIN_AF25 -to switches[11]
+set_location_assignment PIN_AC22 -to switches[12]
+set_location_assignment PIN_AE22 -to switches[13]
+set_location_assignment PIN_AF21 -to switches[14]
+set_location_assignment PIN_AF22 -to switches[15]
+set_location_assignment PIN_AD22 -to switches[16]
 set_location_assignment PIN_Y2 -to clock
 set_location_assignment PIN_AA25 -to display3[0]
 set_location_assignment PIN_AA26 -to display3[1]
@@ -106,7 +106,7 @@ set_location_assignment PIN_E19 -to addrrom[2]
 set_location_assignment PIN_F21 -to addrrom[3]
 set_location_assignment PIN_F18 -to addrrom[4]
 set_location_assignment PIN_E18 -to addrrom[5]
-set_location_assignment PIN_Y23 -to reset
+set_location_assignment PIN_AG25 -to reset
 set_location_assignment PIN_V21 -to display4[0]
 set_location_assignment PIN_U21 -to display4[1]
 set_location_assignment PIN_AB20 -to display4[2]
@@ -180,7 +180,8 @@ set_global_assignment -name VERILOG_FILE ULA.v
 set_global_assignment -name VERILOG_FILE Registradores.v
 set_global_assignment -name VERILOG_FILE UnidadeProcessamento.v
 set_global_assignment -name VERILOG_FILE RAMDualPortDualClock.v
-set_global_assignment -name VERILOG_FILE ROMSinglePort.v
+set_global_assignment -name VERILOG_FILE IRAM.v
+set_global_assignment -name VERILOG_FILE HD.v
 set_global_assignment -name VECTOR_WAVEFORM_FILE ULA.vwf
 set_global_assignment -name VECTOR_WAVEFORM_FILE Waveform.vwf
 set_global_assignment -name VECTOR_WAVEFORM_FILE Reg.vwf

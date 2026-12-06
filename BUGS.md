@@ -18,8 +18,9 @@ H-10 (✅ HI/LO removidos do banco).
 
 > **Contexto que importa:** os 10 programas do corpus atual rodam e **todos dão o resultado certo**
 > (ver `CLAUDE.md` §8). Nada aqui contradiz isso. O que está listado abaixo é o que quebra assim que
-> se sair do caminho exato que esses 10 programas percorrem. Citações a `gcd`, `input`,
-> `inverterArray` e `so.txt` são históricas: esses programas foram removidos de `../Compiladores/entradas/`.
+> se sair do caminho exato que esses 10 programas percorrem. Citações a `gcd`, `input` e
+> `inverterArray` são históricas: esses programas foram removidos de `../Compiladores/entradas/`. O
+> `so.txt` citado aqui também é o antigo (com `setLcd`); o atual é o SO do Marco 2 (`PLANO-SO.md`).
 
 ---
 
@@ -27,7 +28,7 @@ H-10 (✅ HI/LO removidos do banco).
 
 ### H-05 — Todas as comparações da ULA são **sem sinal** ✔
 
-**Onde:** `ULA.v:3-5, 68-102`
+**Onde:** `ULA.v:3-5, 49-78`
 
 ```verilog
 input [31:0] in1;     // sem `signed`
@@ -106,10 +107,10 @@ mas leia H-04 antes, porque ele não faz o que o nome promete.
 
 ### H-06 — Só `BEQ` desvia; `BNE`, `BGT`, `BGTE` e `BLT` nunca ✔
 
-**Onde:** `Controle.v:451, 471, 491, 511`
+**Onde:** `Controle.v:410, 428, 446, 464`
 
 Os quatro são decodificados, recebem o código de ULA correto (`BNE` usa `4'b1101` = `!=`), e então
-fixam `controleBranch = 1'b0` como última atribuição do bloco. `BEQ` (`Controle.v:414`) é o único com
+fixam `controleBranch = 1'b0` como última atribuição do bloco. `BEQ` (`Controle.v:392`) é o único com
 `controleBranch = 1'b1`.
 
 **Repro ✔** — `sim/probes/ula_bne.bin`, PCs 6-8: `r5=7`, depois `BNE r1,r2` (com `r1=0`, `r2=-1`,
@@ -131,7 +132,13 @@ continua sendo bug (as instruções existem e não desviam), mas nada no compila
 
 ### H-07 — Endereço de RAM truncado de 32 para 6 bits, sem aviso 📖
 
-**Onde:** `CPU.v:92`
+> **2026-11-03, item 9 do `PLANO-SO.md`:** o corte em 6 bits virou **explícito e intencional** no
+> `ende_ram` (`CPU.v:121-138`): em modo programa, `{seção, 0, endereço[5:0]}`; sem área de usuário,
+> `{5'd0, endereço[5:0]}`. É ele que mantém o programa dentro dos próprios 64 e fora do contexto.
+> Continua valendo o resto deste item: um endereço ≥ 64 do programa alia para `endereco % 64` sem
+> aviso, e a colisão pilha × globais não é verificada. O registro original segue abaixo.
+
+**Onde:** `CPU.v:138` (antes do item 9, o `out32ULA` ia direto para a porta de 6 bits)
 
 ```verilog
 RAMDualPortDualClock ram_inst(rt, out32ULA, out32ULA, controleMemWrite, clk, outram);
@@ -154,7 +161,11 @@ compilador, que é quem sabe quanto alocou.
 
 ## Altos
 
-### H-01 — `DivFreq.counter` nunca é resetado: sem clock em simulação ✔
+### H-01 — `DivFreq.counter` nunca é resetado: sem clock em simulação ✔ — ✅ **CORRIGIDO**
+
+> **Corrigido em 2026-11-03**, junto com o clock de ~5 kHz: `reg [26:0] counter = 27'd0;`. O
+> testbench continua forçando o 0 (inofensivo). O `FREQ` passou de 10.000.000 (~5 Hz) para 10000
+> (~5 kHz); o `clock_div` continua sendo pulso, não onda quadrada.
 
 **Onde:** `DivFreq.v:8, 12`
 
@@ -190,6 +201,14 @@ datapath.
 
 **Correção:** hardwire real — ignorar escritas em `regs[0]` e devolver 0 constante na leitura.
 
+**Não é necessária por enquanto (2026-11-03):** a única parte que importa é o valor inicial; depois
+dele, nada grava no `$zero`. O alocador do compilador só gera nomes `$tN`, que o enum de
+`assembler.h` desloca para 1.., e o `$zero` só aparece escrito à mão no `assembler.c`, sempre como
+operando lido (`SW`, `BEQ`) ou campo ignorado (`JR`, `HALT`). No hardware, o `rTD = 11` que
+selecionaria o registrador 0 como destino não é usado por nenhum opcode. Com o banco por modo (item
+4a do `PLANO-SO.md`) o mesmo vale para o `regs[32]`, o `$zero` do SO. Se o hardwire vier, a condição
+é `endereco[4:0] == 0`, para cobrir os dois bancos.
+
 ---
 
 ### H-04 — `HALT` reinicia o programa quando o botão está pressionado ✔ — ✅ **CORRIGIDO**
@@ -215,8 +234,8 @@ datapath.
 >
 > **Suíte:** 10/10 terminando por `HALT`, saídas e ciclos idênticos.
 >
-> No marco do SO este mesmo ponto vira o **trap**: em modo usuário, em vez de segurar, o `HALT`
-> passará a saltar para o vetor de "programa terminou". Ver `PLANO-SO.md`.
+> No marco do SO este mesmo ponto virou o **trap** (item 4b, 2026-11-03): em modo usuário, em vez
+> de segurar, o `HALT` salta para o `$ra` do SO (`regs[63]`). Ver `PLANO-SO.md`.
 
 **Onde:** `ProgramCounter.v:23-27`
 
@@ -250,7 +269,7 @@ de resolver H-03, senão o `HALT` recém-emitido reinicia o programa em vez de e
 
 ### H-08 — `RAMDualPortDualClock.v` não é Verilog-2001 válido ✔
 
-**Onde:** `RAMDualPortDualClock.v:17-23`
+**Onde:** `RAMDualPortDualClock.v:24-30`
 
 ```verilog
 initial
@@ -271,7 +290,7 @@ Declarar variável em `begin/end` anônimo exige SystemVerilog.
 
 ### H-09 — `JALR` não salta 📖
 
-**Onde:** `Controle.v:304`
+**Onde:** `Controle.v:277`
 
 O opcode `001101` assere `controleJumpReg = 1'b1` e `controleWriteRegs = 1'b1`, mas
 **`controleJump = 1'b0`**. Resultado: escreve a saída (indefinida, `controleULA = 4'bXXXX`) da ULA em
@@ -294,14 +313,15 @@ O opcode `001101` assere `controleJumpReg = 1'b1` e `controleWriteRegs = 1'b1`, 
 >
 > **Validado:** as 61 saídas dos 10 programas são idênticas ciclo a ciclo, antes e depois.
 >
-> **Ficou livre:** as entradas G e H do `MUX8` e os opcodes `001001`/`001010`.
+> **Ficou livre:** as entradas G e H do `MUX8` e os opcodes `001001`/`001010` — desde 2026-11-02
+> usados pelo `LHD`/`SWI` (G = saída do HD; H continua livre).
 >
 > `MULT` e `DIV` seguem entregando só 32 bits, sem resto — o que era verdade antes e continua sendo.
 > O compilador nunca dependeu disso (implementa módulo com `DIV`/`MULT`/`SUB`).
 
 O registro original, para contexto:
 
-**Onde:** `ULA.v:15, 33-37, 45-48` + `Registradores.v:22-26`
+**Onde (na época):** `ULA.v:15, 33-37, 45-48` + `Registradores.v:22-26` — trechos removidos
 
 `regs[63]`/`regs[62]` (HI/LO) só são escritos quando `hilo` está em 1, e `hilo` vem de `sign_hilo`,
 que a ULA fixa em `1'b0` na linha 15 — os caminhos de 64 bits de `MULT` e `DIV` estão comentados.
@@ -318,7 +338,7 @@ Impacto no compilador: ele implementa o módulo (`n - n/i*i`, em `primo.txt`) co
 
 ### H-11 — `default` do `Controle.v` deixa todos os sinais em `X` 📖
 
-**Onde:** `Controle.v:799-817`
+**Onde:** `Controle.v:742-758`
 
 Há `default` (então não se inferem latches), mas ele atribui `1'bX` a `controleWriteRegs`,
 `controleMemWrite`, `controleJump` e `controleBranch`. Um opcode não decodificado vira escrita
@@ -333,17 +353,17 @@ Isso está latente: o compilador emite `SETLCD` = `100110` para `setLcd` (era o 
 
 ### H-12 — `OUTPUTMEM` só consegue mostrar `ram[0]` 📖
 
-**Onde:** `Controle.v:657-676` (opcode `011111`)
+**Onde:** `Controle.v:596-612` (opcode `011111`)
 
 Usa `controleULA = 4'b1111`, que não existe na ULA → cai no `default` → `out_32 = 0`. Como o endereço
-da RAM é a saída da ULA (`CPU.v:92`), lê sempre a posição 0. O compilador usa `OUTPUTREG` (`100000`),
+da RAM é a saída da ULA (`CPU.v:138`), lê sempre a posição 0. O compilador usa `OUTPUTREG` (`100000`),
 então isto é latente.
 
 ---
 
 ### H-13 — `LI` estende com zero 📖
 
-**Onde:** `CPU.v:82`
+**Onde:** `CPU.v:111`
 
 `MUX8` recebe `instrucao[13:0]` cru e o simulador completa com zeros. O `ExtensorBit14`, que estende
 **com sinal**, alimenta só a ULA. Então `LI` com literal negativo carrega o valor errado. O compilador
@@ -379,11 +399,17 @@ Quando `write` (isto é, `outuse`) está em 0, os quatro dígitos são apagados.
 ativo enquanto o PC está parado esperando o botão, **o número some assim que a tecla é apertada**.
 É por isso que a operação na placa é "aperta e solta para ler cada saída".
 
+> **Desde 2026-11-03** o I/O avança na **borda** do aperto (`ProgramCounter.v`, `aperto`), não
+> enquanto a tecla está pressionada. A 5 Hz um aperto durava ~1 ciclo; a ~5 kHz dura ~1000, e
+> liberaria todos os `INPUT`/`OUTPUT` seguintes de uma vez (o 2º `input` pegaria o mesmo valor das
+> chaves e os outputs piscariam sem ser vistos). Agora cada aperto libera exatamente um I/O; o
+> próximo espera a tecla ser solta e apertada de novo.
+
 ---
 
 ### H-16 — `reset` não inibe o datapath ✔
 
-**Onde:** `ProgramCounter.v:28-29`
+**Onde:** `ProgramCounter.v:51-52`
 
 `reset` só força `pc <= 0`; não desliga `controleWriteRegs` nem `controleMemWrite`. Enquanto estiver
 ativo, a instrução 0 é **executada repetidamente**, uma vez por ciclo.
@@ -413,7 +439,7 @@ partir de `../Compiladores/binarios/`, ou remover do repositório.
 
 ### H-18 — 192 bits de saída de depuração sem pino atribuído 📖
 
-**Onde:** `CPU.v:13-19` vs `ProcessadorMIPS.qsf`
+**Onde:** `CPU.v:16-22` vs `ProcessadorMIPS.qsf`
 
 `instruction`, `rsval`, `rdval`, `rtval`, `disp`, `writeAddr`, `ramIn`, `ramOut`, mais
 `addrrom[7:6]`, `addrpc[7:6]` e `ZERO[31:21]` são saídas do top-level **sem
@@ -435,17 +461,15 @@ DE2-115.
   `Registradores.v:13`~~ — **removidos** junto com o HI/LO (H-10). `OutputMod.v:16` ainda tem o
   `PrimeiroClock`. O `Controle` continua calculando `controleReadRegs` para todos os opcodes e o
   valor segue descartado, agora em `CPU.v`.
-- **`CPU.v`**: `out64ULA`, `sign_hilo` e `readregs` são acionados (pela ULA e pelo Controle) e não
-  são lidos por ninguém desde a remoção do HI/LO. Ficaram assim de propósito: tirá-los exigiria
-  mexer nas listas de portas de `ULA.v` e `Controle.v`, que são instanciadas **por posição**.
-- **`Controle.v`**: `movhi` e `movlo` são saídas atribuídas nos ~39 blocos de opcode e **nunca
-  lidas** — eram do mesmo mecanismo de HI/LO. Puro peso morto; a remoção é mecânica mas toca todos
-  os blocos.
-- **`ULA.v:13`** — lista de sensibilidade `@(in1 or in2 or controle)` em vez de `@(*)`; falta `in3`.
-  Inofensivo só porque `in3` está amarrado a `32'b0` em `CPU.v:88`.
-- **Larguras desiguais em 8 instanciações** de `CPU.v` (linhas 70, 80, 82, 86, 92, 94), preenchidas
+- ~~**`CPU.v`**: `out64ULA` e `sign_hilo` acionados pela ULA e nunca lidos~~ · ~~**`Controle.v`**:
+  `movhi`/`movlo` atribuídos em ~39 blocos e nunca lidos~~ — **removidos** em 2026-11-02 (portas de
+  `ULA.v` e `Controle.v` e os argumentos na instanciação em `CPU.v`; bateria idêntica). Sobra o
+  `readregs`, que não é do HI/LO: o `Controle` ainda o calcula e o `CPU.v` descarta.
+- **`ULA.v:10`** — lista de sensibilidade `@(in1 or in2 or controle)` em vez de `@(*)`; falta `in3`.
+  Inofensivo só porque `in3` está amarrado a `32'b0` em `CPU.v:117`.
+- **Larguras desiguais em 8 instanciações** de `CPU.v` (linhas 64, 80, 82, 86, 92, 94), preenchidas
   ou truncadas em silêncio. A da linha 92 é o H-07; as demais são benignas hoje.
-- **`Controle.v:425, 707, 728`** atribuem `2'b00`/`1'bX` a `reg` de 1 bit — truncado sem erro.
+- **`Controle.v:386, 640, 659`** atribuem `2'b00`/`1'bX` a `reg` de 1 bit — truncado sem erro.
 
 ---
 

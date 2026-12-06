@@ -9,8 +9,6 @@ module Controle (
   output reg controleJump,
   output reg controleBranch,
   output reg controleJumpReg,
-  output reg movhi,
-  output reg movlo,
   output reg outuse,
   output reg [1:0] extent,
   output reg outputreset,
@@ -29,8 +27,6 @@ halt = 1'b0;
     6'b000000:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -49,8 +45,6 @@ halt = 1'b0;
       6'b000001:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -69,8 +63,6 @@ halt = 1'b0;
       6'b000010:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -89,8 +81,6 @@ halt = 1'b0;
       6'b000011:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -109,8 +99,6 @@ halt = 1'b0;
       6'b000100:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -129,8 +117,6 @@ halt = 1'b0;
       6'b000101:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -149,8 +135,6 @@ halt = 1'b0;
       6'b000110:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -169,8 +153,6 @@ halt = 1'b0;
       6'b000111:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -189,8 +171,6 @@ halt = 1'b0;
       6'b001000:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -205,52 +185,49 @@ halt = 1'b0;
         controleJump = 1'b0; 
         controleBranch = 1'b0;
         end      
-      //MFHI
+      //LHD rt, imm(rs): rt <- hd[rs+imm]. Igual ao LW, mas o dado vem da
+      //entrada G do MUX8 (saida do HD) em vez da B (RAM).
       6'b001001:
         begin
         outreg = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
         outputreset = 1'b0;
         controleReadRegs = 1'b1;
         inputuse = 1'b0;
-        controleULA = 4'bXXXX;
-        controleImediato = 1'b0;
+        controleULA = 4'b0000;
+        controleImediato = 1'b1;
         controleWriteRegs = 1'b1;
         controleRegInput = 3'b110;
         controleMemWrite = 1'b0;
         controleJump = 1'b0;
-        movhi = 1'b1;
+        rTD = 2'b00;
         controleBranch = 1'b0;
         end
-      //MFLO
+      //SWI rt, imm(rs): iram[rs+imm] <- rt. Igual ao SW, mas com a RAM de
+      //dados desligada: quem escreve e a IRAM, cujo write enable o CPU.v
       6'b001010:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
         outputreset = 1'b0;
-        controleReadRegs = 1'b1;
+        controleReadRegs = 1'b0;
         inputuse = 1'b0;
-        controleULA = 4'bXXXX;
-        controleImediato = 1'b0;
-        controleWriteRegs = 1'b1;
-        controleRegInput = 3'b111;
+        controleULA = 4'b0000;
+        controleImediato = 1'b1;
+        controleWriteRegs = 1'b0;
+        controleRegInput = 3'b000;
         controleMemWrite = 1'b0;
         controleJump = 1'b0;
-        movlo = 1'b1;
         controleBranch = 1'b0;
         end
       //MOVE
       6'b001011:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -269,8 +246,6 @@ halt = 1'b0;
       6'b001100:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
         outputreset = 1'b0;
@@ -289,8 +264,6 @@ halt = 1'b0;
       6'b001101:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
         outputreset = 1'b0;
@@ -309,8 +282,6 @@ halt = 1'b0;
       6'b001110:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -330,8 +301,6 @@ halt = 1'b0;
       6'b001111:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -351,8 +320,6 @@ halt = 1'b0;
       6'b010000:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -372,8 +339,6 @@ halt = 1'b0;
       6'b010001:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -393,8 +358,6 @@ halt = 1'b0;
       6'b010010:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -414,8 +377,6 @@ halt = 1'b0;
       6'b010011:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         outputreset = 1'b0;
@@ -434,8 +395,6 @@ halt = 1'b0;
       6'b010100:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         outputreset = 1'b0;
@@ -454,8 +413,6 @@ halt = 1'b0;
       6'b010101:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         outputreset = 1'b0;
@@ -474,8 +431,6 @@ halt = 1'b0;
       6'b010110:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         outputreset = 1'b0;
@@ -494,8 +449,6 @@ halt = 1'b0;
       6'b010111:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         outputreset = 1'b0;
@@ -514,8 +467,6 @@ halt = 1'b0;
       6'b011000:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         outputreset = 1'b0;
@@ -533,8 +484,6 @@ halt = 1'b0;
       6'b011001:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -554,8 +503,6 @@ halt = 1'b0;
       6'b011010:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -574,8 +521,6 @@ halt = 1'b0;
       6'b011011:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -595,8 +540,6 @@ halt = 1'b0;
       6'b011100:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         outputreset = 1'b0;
@@ -615,8 +558,6 @@ halt = 1'b0;
       6'b011101:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         outputreset = 1'b0;
@@ -636,8 +577,6 @@ halt = 1'b0;
       6'b011110:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -657,8 +596,6 @@ halt = 1'b0;
       6'b011111:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         extent = 2'b0;
         outputreset = 1'b0;
@@ -677,8 +614,6 @@ halt = 1'b0;
 		  6'b100000:
         begin
         outreg = 1'b1;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         extent = 2'b0;
         outputreset = 1'b0;
@@ -697,8 +632,6 @@ halt = 1'b0;
 		  6'b100001:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         extent = 2'b0;
         controleReadRegs = 1'b1;
@@ -717,8 +650,6 @@ halt = 1'b0;
 		 6'b100010:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -737,8 +668,6 @@ halt = 1'b0;
       6'b100011:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -757,8 +686,6 @@ halt = 1'b0;
      6'b100100:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;
@@ -778,8 +705,6 @@ halt = 1'b0;
       6'b100101:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         outputreset = 1'b0;
@@ -796,11 +721,27 @@ halt = 1'b0;
         controleBranch = 1'b0;
         end
 
+      //SECAO rs: o registrador `secao` e escrito no CPU.v; aqui nada escreve nem salta
+      6'b100111:
+        begin
+        outreg = 1'b0;
+        controleJumpReg = 1'b0;
+        outuse = 1'b0;
+        extent = 2'b0;
+        outputreset = 1'b0;
+        controleReadRegs = 1'b1;
+        inputuse = 1'b0;
+        controleULA = 4'b0000;
+        controleImediato = 1'b0;
+        controleWriteRegs = 1'b0;
+        controleRegInput = 3'b000;
+        controleMemWrite = 1'b0;
+        controleJump = 1'b0;
+        controleBranch = 1'b0;
+        end
       default:
         begin
         outreg = 1'b0;
-        movhi = 1'b0;
-        movlo = 1'b0;
         controleJumpReg = 1'b0;
         outuse = 1'b0;
         extent = 2'b0;

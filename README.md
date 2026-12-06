@@ -29,7 +29,7 @@ O projeto é modular, separando os principais componentes funcionais do processa
 -   `ULA.v`: Unidade Lógica e Aritmética que realiza as operações de cálculo (soma, subtração, E, OU, etc.).
 -   `Registradores.v`: O banco de registradores MIPS (32 registradores de 32 bits).
 -   `ProgramCounter.v`: O Contador de Programa (PC), que aponta para a próxima instrução a ser executada.
--   `ROMSinglePort.v`: A memória de instruções (ROM) onde o programa em linguagem de máquina é armazenado.
+-   `IRAM.v`: A memória de instruções onde o programa em linguagem de máquina é armazenado. Tem porta de escrita, para o SO carregar programas do HD.
 -   `RAMDualPortDualClock.v`: A memória de dados (RAM) utilizada pelas instruções `lw` e `sw`.
 -   `ExtensorBit.v`: Realiza a extensão de sinal de um valor imediato de 16 para 32 bits.
 -   `MUX.v`, `MUX2.v`, `MUX8.v`: Multiplexadores utilizados em diversos pontos do *datapath*.
@@ -61,9 +61,9 @@ O projeto é modular, separando os principais componentes funcionais do processa
     * Abra o software Intel Quartus Prime.
     * Vá em `File > Open Project...` e selecione o arquivo `ProcessadorMIPS.qpf`.
 
-3.  **Carregue um Programa na ROM:**
-    * O módulo `ROMSinglePort.v` utiliza a função `$readmemh` para carregar um programa.
-    * Abra o arquivo `ROMSinglePort.v` e certifique-se de que o caminho para o arquivo de programa (ex: `"GCD.txt"`) está correto.
+3.  **Carregue um Programa na memória de instruções:**
+    * O módulo `IRAM.v` utiliza a função `$readmemb` para carregar o programa de `test.txt`.
+    * Copie o binário desejado para `test.txt`: `tr -d '' < ../Compiladores/binarios/<programa>.bin > test.txt`.
 
 4.  **Compile o Projeto:**
     * Inicie a compilação completa clicando em `Processing > Start Compilation` ou pelo atalho (botão de "Play" azul).

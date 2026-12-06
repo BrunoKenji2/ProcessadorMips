@@ -1,0 +1,24 @@
+/* Sonda: a ULA compara com ou sem sinal?
+ *
+ * ULA.v declara `input [31:0] in1, in2` sem `signed`, entao <, <=, > e >=
+ * seriam comparacoes sem sinal e -5 valeria 4294967291.
+ *
+ * Entradas esperadas: 5 e 10.
+ *   a - b            = -5
+ *   (a-b) < 0        deveria ser 1;  se a comparacao for unsigned, sai 0
+ *   (a-b) <= 0       deveria ser 1;  se unsigned, sai 0
+ *   0 < (a-b)        deveria ser 0;  se unsigned, sai 1
+ *   a - b            impresso cru, para confirmar o valor em complemento de dois
+ */
+void main(void){
+    int a;
+    int b;
+    int d;
+    a = input();
+    b = input();
+    d = a - b;
+    output(d);
+    output(d < 0);
+    output(d <= 0);
+    output(0 < d);
+}

@@ -3,7 +3,7 @@
 
     python gera_hd.py                                 # os de programas.txt -> hd.txt
     python gera_hd.py areaTriangulo volume potencia  # so estes
-    python gera_hd.py --todos                         # todos os .bin
+    python gera_hd.py --todos                         # todos os .bin, menos o so.bin
     python gera_hd.py -o outro.txt caminho/prog.bin   # caminho explicito
     python gera_hd.py --listar hd.txt                 # inspeciona um HD pronto
 
@@ -36,7 +36,7 @@ RAIZ = Path(__file__).resolve().parent
 BINS = RAIZ.parent / "Compiladores" / "binarios"
 LISTA_PADRAO = RAIZ / "programas.txt"
 PALAVRAS_PADRAO = 2048  # HD.v: ADDR_WIDTH=11
-SLOT_PADRAO = 128       # = area de usuario da IRAM, [128..255] (PLANO-SO.md)
+SLOT_PADRAO = 128       # = area de usuario da IRAM, [896..1023] (PLANO-SO.md)
 
 # So para o --listar: nome das instrucoes que de fato rodam (CLAUDE.md, secao 4).
 OPCODES = {
@@ -129,7 +129,8 @@ def main():
     ap.add_argument("--lista", default=str(LISTA_PADRAO),
                     help="arquivo com um programa por linha, usado quando nenhum e informado "
                          "(padrao: programas.txt)")
-    ap.add_argument("--todos", action="store_true", help="todos os .bin de binarios/, em ordem alfabetica")
+    ap.add_argument("--todos", action="store_true",
+                    help="todos os .bin de binarios/, em ordem alfabetica, menos o so.bin")
     ap.add_argument("-o", "--saida", default=str(RAIZ / "hd.txt"), help="arquivo gerado (padrao: hd.txt)")
     ap.add_argument("--palavras", type=int, default=PALAVRAS_PADRAO,
                     help=f"tamanho do HD em palavras (padrao: {PALAVRAS_PADRAO})")
@@ -144,7 +145,8 @@ def main():
 
     nomes = list(args.programas)
     if args.todos:
-        nomes += sorted(p.stem for p in BINS.glob("*.bin"))
+        # o so.bin e o proprio SO: vai na IRAM (test.txt), nao num slot do HD
+        nomes += sorted(p.stem for p in BINS.glob("*.bin") if p.stem != "so")
     if not nomes:
         nomes = le_lista(Path(args.lista))
     if not nomes:

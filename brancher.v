@@ -1,10 +1,12 @@
-module brancher(
-    input [7:0] in,
+module brancher
+#(parameter LARGURA = 10)   // largura do PC (CPU.v, PC_BITS)
+(
+    input [LARGURA-1:0] in,
     input jump,
     input branch,
 	 input out1ULA,
     input clk,
-    output reg [7:0] address
+    output reg [LARGURA-1:0] address
     );
 
 always @ (*)
@@ -14,7 +16,7 @@ begin
 	else if (branch && out1ULA)
 		address = in;
 	else
-		address = 8'b0; // Fixed width to match output
+		address = {LARGURA{1'b0}};
 end
 
 endmodule
