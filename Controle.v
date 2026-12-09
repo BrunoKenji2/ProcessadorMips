@@ -272,10 +272,11 @@ halt = 1'b0;
         controleULA = 4'bXXXX;
         controleImediato = 1'b0;
         controleWriteRegs = 1'b1;
-        controleRegInput = 3'b000;
+        controleRegInput = 3'b101;   // grava o JalAddress (pc+1)...
         controleMemWrite = 1'b0;
-        controleJump = 1'b0;
-        controleJumpReg = 1'b1;
+        controleJump = 1'b1;         // H-09: antes 0, e o JALR nao saltava
+        controleJumpReg = 1'b1;      // ...e salta para o rs
+        rTD = 2'b10;                 // no $ra (31), como o JAL: o executar(variavel) do SO
         controleBranch = 1'b0;
         end
       //LA
@@ -737,6 +738,61 @@ halt = 1'b0;
         controleRegInput = 3'b000;
         controleMemWrite = 1'b0;
         controleJump = 1'b0;
+        controleBranch = 1'b0;
+        end
+      //QUANTUM rs: o registrador `quantum` e escrito no CPU.v; aqui nada escreve nem salta
+      6'b101000:
+        begin
+        outreg = 1'b0;
+        controleJumpReg = 1'b0;
+        outuse = 1'b0;
+        extent = 2'b0;
+        outputreset = 1'b0;
+        controleReadRegs = 1'b1;
+        inputuse = 1'b0;
+        controleULA = 4'b0000;
+        controleImediato = 1'b0;
+        controleWriteRegs = 1'b0;
+        controleRegInput = 3'b000;
+        controleMemWrite = 1'b0;
+        controleJump = 1'b0;
+        controleBranch = 1'b0;
+        end
+      //LCD rs, imm: frase imm e numero rs vao para o LCD.v (no CPU.v); aqui nada escreve nem salta
+      6'b100110:
+        begin
+        outreg = 1'b0;
+        controleJumpReg = 1'b0;
+        outuse = 1'b0;
+        extent = 2'b0;
+        outputreset = 1'b0;
+        controleReadRegs = 1'b1;
+        inputuse = 1'b0;
+        controleULA = 4'b0000;
+        controleImediato = 1'b0;
+        controleWriteRegs = 1'b0;
+        controleRegInput = 3'b000;
+        controleMemWrite = 1'b0;
+        controleJump = 1'b0;
+        controleBranch = 1'b0;
+        end
+      //MFC0 rt, imm: rt <- EPC (imm 0) ou CAUSA (imm 1), pela entrada H do MUX8
+      6'b101001:
+        begin
+        outreg = 1'b0;
+        controleJumpReg = 1'b0;
+        outuse = 1'b0;
+        extent = 2'b0;
+        outputreset = 1'b0;
+        controleReadRegs = 1'b0;
+        inputuse = 1'b0;
+        controleULA = 4'b0000;
+        controleImediato = 1'b1;
+        controleWriteRegs = 1'b1;
+        controleRegInput = 3'b111;
+        controleMemWrite = 1'b0;
+        controleJump = 1'b0;
+        rTD = 2'b00;
         controleBranch = 1'b0;
         end
       default:

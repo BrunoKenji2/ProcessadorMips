@@ -9,7 +9,7 @@
 
 module tb_hd;
 
-  localparam PALAVRAS = 2048, SLOT = 128;   // HD.v: ADDR_WIDTH=11; gera_hd.py --slot
+  localparam PALAVRAS = 2048, SLOT = 128;   // HD.v: ADDR_WIDTH=11; SLOT do gera_hd.py
 
   reg         clk  = 1'b0;
   reg  [10:0] addr = 11'd0;

@@ -1,17 +1,4 @@
-// IRAM: memoria de instrucoes com porta de escrita. Substitui o ROMSinglePort.v
-// para que o SO possa copiar programas do HD para a area de usuario (PLANO-SO.md,
-// item 6). Liga com o conteudo de "test.txt", como a ROM ligava.
-//
-// Leitura (fetch) na NEGEDGE, como na ROM: o registrador de instrucao carrega a
-// proxima instrucao no mesmo instante em que o banco faz o writeback da corrente.
-// Escrita na POSEDGE, como o SW na RAM de dados: endereco e dado vem da instrucao
-// corrente, estaveis desde a negedge anterior.
-//
-// Escrever no endereco que esta sendo buscado nao e tratado: o SO roda em
-// [0..LIMITE_USUARIO-1] e so escreve acima disso, entao nunca reescreve a si mesmo.
-//
-// ADDR_WIDTH e parametro: o CPU.v passa o PC_BITS (10, 1024 palavras; PLANO-SO.md,
-// item 13). O padrao 8 fica para o sim/tb_iram.v.
+//1024 palavras sendo [0:895] SO [896:1023] programa -> 128 espaços
 
 module IRAM
 #(parameter DATA_WIDTH=32, parameter ADDR_WIDTH=8, parameter ARQUIVO="test.txt")

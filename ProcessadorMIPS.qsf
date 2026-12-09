@@ -136,6 +136,20 @@ set_location_assignment PIN_AB15 -to display7[4]
 set_location_assignment PIN_AA15 -to display7[5]
 set_location_assignment PIN_AC17 -to display7[6]
 set_location_assignment PIN_H15 -to teste
+# LCD 16x2 (LCD.v): pinos do manual da DE2-115, tabela do modulo LCD
+set_location_assignment PIN_L3 -to lcd_data[0]
+set_location_assignment PIN_L1 -to lcd_data[1]
+set_location_assignment PIN_L2 -to lcd_data[2]
+set_location_assignment PIN_K7 -to lcd_data[3]
+set_location_assignment PIN_K1 -to lcd_data[4]
+set_location_assignment PIN_K2 -to lcd_data[5]
+set_location_assignment PIN_M3 -to lcd_data[6]
+set_location_assignment PIN_M5 -to lcd_data[7]
+set_location_assignment PIN_M2 -to lcd_rs
+set_location_assignment PIN_L4 -to lcd_en
+set_location_assignment PIN_M1 -to lcd_rw
+set_location_assignment PIN_L5 -to lcd_on
+set_location_assignment PIN_L6 -to lcd_blon
 set_global_assignment -name TIMING_ANALYZER_MULTICORNER_ANALYSIS ON
 set_global_assignment -name SMART_RECOMPILE OFF
 set_global_assignment -name OPTIMIZATION_MODE BALANCED
@@ -192,6 +206,8 @@ set_global_assignment -name VECTOR_WAVEFORM_FILE Waveform9.vwf
 set_global_assignment -name VECTOR_WAVEFORM_FILE RAM.vwf
 set_global_assignment -name VERILOG_FILE MUX.v
 set_global_assignment -name VERILOG_FILE ProgramCounter.v
+set_global_assignment -name VERILOG_FILE Timer.v
+set_global_assignment -name VERILOG_FILE LCD.v
 set_global_assignment -name VECTOR_WAVEFORM_FILE ProgramCounter.vwf
 set_global_assignment -name VERILOG_FILE Controle.v
 set_global_assignment -name VECTOR_WAVEFORM_FILE Controle.vwf

@@ -49,7 +49,6 @@ begin
 	4'b0110:
 		begin
 		result_32 = (in1 < in2) ? 32'd1 : 32'd0;
-		//result_32 = 32'd0;
 		out1 = in1 < in2;
 		end
 

@@ -6,8 +6,11 @@
 #   ./sim/run.sh todos                 # roda a bateria inteira
 #   ./sim/run.sh sim/probes/lhd_swi.bin  # um .bin qualquer, por caminho
 #   ./sim/run.sh so areaTriangulo 6 4  # o SO carrega o programa do HD, roda e recebe o controle de volta
-#   ./sim/run.sh menu 0 6 4  5 5        # o SO em laco: escolha 0 (areaTriangulo 6 4), escolha 5 (factorial 5)
+#   ./sim/run.sh menu 1 2 3 5  5        # o SO do Marco 3: modo 1 (preempcao), 2 programas, slots 3 e 5,
+#                                       # depois as entradas dos programas (factorial 5)
 #   ./sim/run.sh nucleo sim/probes/contexto.bin  # um .bin rodando COMO SO (cpu_so.vvp, hd.txt da raiz)
+#   ./sim/run.sh lcd                   # o LCD.v sozinho: as frases na tela (sim/tb_lcd.v)
+#   ./sim/run.sh trocas                # o SO com 5 programas, quanta 0 32 16 7 3 1: confere cada troca de contexto
 #
 # O binario vem de ../Compiladores/binarios/<programa>.bin, ou do caminho dado.
 # O HD.v le "hd.txt" do mesmo diretorio: o script copia o hd.txt da raiz (gerado
@@ -29,7 +32,7 @@ MAXCICLOS="${MAXCICLOS:-20000}"
 # MUX_8bits.v, test_jr.v e test_ula_eq.v tem 0 bytes.
 FONTES=(
   CPU.v Controle.v DivFreq.v ExtensorBit.v ExtensorBit14.v
-  MUX.v MUX2.v MUX8.v OutputMod.v ProgramCounter.v
+  MUX.v MUX2.v MUX8.v OutputMod.v ProgramCounter.v Timer.v LCD.v
   RAMDualPortDualClock.v IRAM.v HD.v Registradores.v ULA.v
   bcd.v brancher.v seg7.v
 )
@@ -58,9 +61,9 @@ roda() {
 }
 
 # O SO (so.bin) na IRAM e o programa sozinho no slot 0 de um HD montado na hora
-# pelo gera_hd.py. O so.txt e o menu (PLANO-SO.md, item 16): a primeira entrada e
-# a escolha, 0; depois vem as do programa. +fim_entradas encerra quando o SO
-# volta a pedir uma escolha que nao esta na lista.
+# pelo gera_hd.py. O so.c e o do Marco 3 (PLANO-SO.md): as tres primeiras
+# entradas sao o menu, `0 1 0` (sem preempcao, 1 programa, o slot 0); depois vem
+# as do programa. O SO roda uma rodada so e termina no HALT do fim do main.
 # Roda no cpu_so.vvp: o SO usa o banco de registradores alto, regs[32..63], e o
 # programa em [896..] fica com regs[0..31] (item 4a).
 roda_so() {
@@ -68,17 +71,53 @@ roda_so() {
   local hd="$BUILD/hd_so_$(basename "$prog" .bin).txt"
   mkdir -p "$BUILD"
   python3 "$RAIZ/gera_hd.py" -o "$hd" "$prog" > /dev/null || { echo "!! gera_hd.py falhou para $prog"; return 1; }
-  FIM=1 executa "so+$(basename "$prog" .bin)" "$BINS/so.bin" "$hd" cpu_so.vvp 0 "$@"
+  TROCAS=1 FIM=1 executa "so+$(basename "$prog" .bin)" "$BINS/so.bin" "$hd" cpu_so.vvp 0 1 0 "$@"
 }
 
-# O menu: o HD de programas.txt (slots 0..9) e uma lista de escolhas e entradas,
-# por exemplo `menu 0 6 4  5 5` = areaTriangulo(6, 4), depois factorial(5).
+# O menu: o HD de programas.txt (slots 0..9) e as entradas na ordem em que o SO
+# e os programas pedem: modo (0 = um depois do outro, 1 = preempcao), quantos,
+# quais slots, e as entradas dos programas na ordem em que eles as pedem. Ex.:
+# `menu 1 3 3 5 7  5 10` = contador, factorial(5) e fibonacciI(10) em round-robin.
 roda_menu() {
   local hd="$BUILD/hd_menu.txt"
   mkdir -p "$BUILD"
   python3 "$RAIZ/gera_hd.py" -o "$hd" > /dev/null || { echo "!! gera_hd.py falhou"; return 1; }
   # cada carga custa ~35 ciclos por instrucao copiada: o teto padrao (20000) e pouco
-  MAXCICLOS=$(( MAXCICLOS < 200000 ? 200000 : MAXCICLOS )) FIM=1 executa "menu" "$BINS/so.bin" "$hd" cpu_so.vvp "$@"
+  MAXCICLOS=$(( MAXCICLOS < 200000 ? 200000 : MAXCICLOS )) TROCAS=1 FIM=1 executa "menu" "$BINS/so.bin" "$hd" cpu_so.vvp "$@"
+}
+
+# As trocas de contexto, a fundo: o SO real roda 5 programas (contador,
+# potencia, factorial, fibonacciI, maiorArray) sem preempcao e depois com os
+# quanta 32, 16, 7, 3 e 1 (+quantum=N troca o 32 do so.c; com 1, TODA instrucao
+# de programa e interrompida). O verificador do tb_cpu.v (+trocas) confere
+# cada volta (pc = EPC, os 32 registradores e os 64 dados da secao iguais a
+# foto da interrupcao) e cada comeco (896, registradores em 0). Cada programa
+# le os input() da sua fila (ENTRADAS_PROG), entao as saidas de cada um tem de
+# ser as mesmas em todos os quanta.
+roda_trocas() {
+  local hd="$BUILD/hd_menu.txt" q modo base="" saidas
+  mkdir -p "$BUILD"
+  python3 "$RAIZ/gera_hd.py" -o "$hd" > /dev/null || { echo "!! gera_hd.py falhou"; return 1; }
+  local fila="4:2 4:10 5:5 7:10 9:10 9:40 9:20 9:30"
+  local falhas=0
+  for q in ${QUANTA:-0 32 16 7 3 1}; do
+    modo=1; [ "$q" = 0 ] && modo=0
+    local saida
+    saida=$(MAXCICLOS=${MAXCICLOS_TROCAS:-3000000} TROCAS=1 FIM=1 QUANTUM=$([ "$q" = 0 ] || echo "$q") \
+            ENTRADAS_PROG="$fila" executa "trocas_q$q" "$BINS/so.bin" "$hd" cpu_so.vvp $modo 5 3 4 5 7 9)
+    saidas=$(echo "$saida" | grep '^SAIDAS')
+    [ -z "$base" ] && base="$saidas"
+    echo "== quantum $q (modo $modo): $(echo "$saida" | grep -E '^FIM' | sed 's/ em pc.*--/ --/'), $(echo "$saida" | grep -oE 'ciclos=[0-9]+')"
+    echo "$saida" | grep -E '^TROCAS|^ERRO' | head -20
+    if [ "$saidas" = "$base" ] && [ -n "$saidas" ] && ! echo "$saida" | grep -q '^ERRO'; then
+      echo "   saidas iguais as do modo sem preempcao: ok"
+    else
+      echo "   !! saidas diferentes ou erro"; falhas=$((falhas + 1))
+    fi
+  done
+  echo "== saidas de cada programa"
+  echo "$base"
+  [ "$falhas" = 0 ] && echo "TROCAS OK" || echo "TROCAS FALHARAM: $falhas quanta"
 }
 
 executa() {
@@ -96,13 +135,27 @@ executa() {
   for v in "$@"; do printf '%08x\n' "$v" >> "$dir/entradas.txt"; done
   # $readmemh reclama se o arquivo estiver vazio
   [ -s "$dir/entradas.txt" ] || echo "00000000" > "$dir/entradas.txt"
+  # Filas de input() por programa: ENTRADAS_PROG="slot:valor slot:valor ..."
+  if [ -n "${ENTRADAS_PROG:-}" ]; then
+    for p in $ENTRADAS_PROG; do echo "${p%%:*} ${p##*:}"; done > "$dir/entradas_prog.txt"
+  fi
 
   echo "=============================================================="
   echo "  $prog   ($(wc -l < "$dir/test.txt") instrucoes)   entradas: ${*:-nenhuma}"
   echo "=============================================================="
-  ( cd "$dir" && vvp "$BUILD/$vvp" +maxciclos="$MAXCICLOS" ${VERBOSE:+ +verbose} ${FIM:+ +fim_entradas} )
+  ( cd "$dir" && vvp "$BUILD/$vvp" +maxciclos="$MAXCICLOS" ${VERBOSE:+ +verbose} ${FIM:+ +fim_entradas} \
+                     ${TROCAS:+ +trocas} ${QUANTUM:+ +quantum=$QUANTUM} )
   echo
 }
+
+# O LCD.v sozinho (sim/tb_lcd.v): cada frase, e numeros de 1 a 4 digitos.
+if [ "${1:-}" = "lcd" ]; then
+  mkdir -p "$BUILD"
+  iverilog -g2012 -Wall -Wno-timescale -o "$BUILD/lcd.vvp" \
+           "$RAIZ/sim/tb_lcd.v" "$RAIZ/LCD.v" "$RAIZ/bcd.v" || exit 1
+  vvp "$BUILD/lcd.vvp"
+  exit $?
+fi
 
 compila || { echo "!! falha ao compilar o design"; exit 1; }
 
@@ -122,9 +175,13 @@ if [ "${1:-}" = "todos" ]; then
   roda_so areaTriangulo  6 4
   roda_so potencia       2 10
   roda_so maiorArray     10 40 20 30
+  # o SO do Marco 3 com preempcao (quantum 32): tres programas em round-robin
+  roda_menu 1 3  3 5 7  5 10
 elif [ "${1:-}" = "menu" ]; then
   shift
   roda_menu "$@"
+elif [ "${1:-}" = "trocas" ]; then
+  roda_trocas
 elif [ "${1:-}" = "nucleo" ]; then
   # Um .bin no lugar do so.bin: roda em modo SO (banco alto, bit 5 do banco, SECAO).
   shift
