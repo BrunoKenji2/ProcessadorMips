@@ -10,19 +10,24 @@
 // Consequencias em outros arquivos:
 //   - Os opcodes de MFHI (001001) e MFLO (001010) ficaram livres e foram
 //     reaproveitados pelo LHD e pelo SWI do SO (ver CLAUDE.md, secao 4).
-//   - A entrada G do MUX8 em CPU.v:102 recebe a saida do HD (LHD); a H continua
-//     livre, amarrada a 32'b0.
-module Registradores (endereco_leitura1, endereco_leitura2, endereco_escrita, clock, writeRegs, dados_escrita_32, leituraRS, leituraRT, leituraRD);
+//   - A entrada G do MUX8 do CPU.v recebe a saida do HD (LHD); a H, o EPC ou a
+//     CAUSA (MFC0, Marco 3).
+//
+// leituraRA_SO: o regs[63], o $ra do SO, lido direto (sem endereco). E para onde
+// o PC volta no HALT de programa e no timer (PLANO-SO.md, Marco 3): o timer
+// interrompe instrucoes que usam a porta do rs, entao a volta nao pode usa-la.
+module Registradores (endereco_leitura1, endereco_leitura2, endereco_escrita, clock, writeRegs, dados_escrita_32, leituraRS, leituraRT, leituraRD, leituraRA_SO);
 input [5:0] endereco_leitura1;
 input [5:0] endereco_leitura2;
-input [5:0] endereco_escrita; //enderecos de leitura e escrita
-input clock, writeRegs; //sinais de escrita e clock
-input [31:0] dados_escrita_32; //valor que sera escrito na memoria
-output [31:0] leituraRS; //saida que fornece o valor armazenado
-output [31:0] leituraRD; //saida que fornece o valor armazenado
-output [31:0] leituraRT; //saida que fornece o valor armazenado
+input [5:0] endereco_escrita;
+input clock, writeRegs;
+input [31:0] dados_escrita_32;
+output [31:0] leituraRS;
+output [31:0] leituraRD;
+output [31:0] leituraRT;
+output [31:0] leituraRA_SO; //o $ra do SO, regs[63]
 
-reg[31:0] regs [63:0]; // declaracao da memoria em si
+reg[31:0] regs [63:0];
 
 always @ (negedge clock)
 begin
@@ -36,5 +41,6 @@ end
 assign leituraRD = regs[endereco_escrita];
 assign leituraRS = regs[endereco_leitura1];
 assign leituraRT = regs[endereco_leitura2];
+assign leituraRA_SO = regs[63];
 
 endmodule

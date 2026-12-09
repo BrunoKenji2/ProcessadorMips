@@ -1,5 +1,5 @@
 module DivFreq
-#(parameter FREQ = 10000)
+#(parameter FREQ = 999999)   // 50 MHz / (FREQ+1) = 50 Hz: um ciclo a cada 20 ms
 (
     input clock,
     output reg clock_div

@@ -167,17 +167,18 @@ primeiro slot com T = 0 — ou no 16º, se todos estiverem ocupados. Trocou o la
 
 `HD.v` lê na **posedge**: o endereço vem da instrução corrente e o dado fica pronto para o writeback
 da negedge seguinte. `ADDR_WIDTH=11` (2048 palavras = 16 slots; os 10 programas ocupam os slots
-0–9). Se o limite SO/usuário mudar (ver "Decisões em aberto"), o slot muda junto: `--slot` no
-`gera_hd.py` e `SLOT` no `sim/tb_hd.v`.
+0–9). Se o limite SO/usuário mudar (ver "Decisões em aberto"), o slot muda junto: a constante
+`SLOT` no `gera_hd.py` e no `sim/tb_hd.v`.
 
 ### O SO
 
-`../Compiladores/entradas/so.txt`, compilado com base 0. A relocação é do SO (decidido em
+`../Compiladores/entradas/so.c` (chamava `so.txt` até 2026-12-09), compilado com base 0. A relocação é do SO (decidido em
 2026-11-02): o compilador e o `gera_hd.py` geram e guardam os programas para a base 0, e o laço de
 cópia soma a base no alvo de `J`/`JAL`/`BEQ` — o alvo fica nos bits baixos da palavra, então somar
 na palavra inteira não toca no opcode.
 
-O SO atual é o **menu** (item 16, 2026-11-04), 131 instruções:
+O SO do Marco 2 era o **menu** (item 16, 2026-11-04), 131 instruções. Desde 2026-12-08 o `so.c` é o
+SO do Marco 3 (ver "Como o SO usa isso"); o código abaixo é o do Marco 2, guardado como histórico:
 
 ```c
 void main(void)
@@ -295,40 +296,150 @@ não funciona** — multiplicação por constante vira `MULTI`, que o compilador
 - **RAM seccionada** — o item 9 com a seção fixa em 1; aqui ela vira o registrador `secao`
 - **IRAM e PC de 10 bits** — o item 13; o SO tem até 896 instruções
 - **O SO alcança o banco do programa** — o item 14 (bit 5); a seção da RAM já é o registrador `secao`
+- **Os builtins de contexto e de seção** — o item 15 (`definirSecao`, `salvaContexto`, `restauraContexto`)
+
+### As decisões do Marco 3 (2026-12-06)
+
+| Decisão | Escolha | Por quê |
+|---|---|---|
+| O que o timer conta | **instruções de programa executadas** (decidido em 2026-12-06, no lugar de ciclos) | o processador é monociclo: cada instrução executa em um ciclo, então é contar ciclos de execução. Só não conta a espera do botão, e o processo não perde a vez enquanto a pessoa responde (ver abaixo) |
+| Quando o contador zera | **a cada entrada** no programa (zera sempre que o SO roda) | round-robin clássico; nada do timer entra no contexto |
+| Quem define o quantum | **o SO**, com `QUANTUM rs` / `definirQuantum(n)`; **0 = sem preempção** | o modo menu continua no mesmo hardware |
+| Quantum | **32** (2026-12-08; antes 16, e antes 750; 0,64 s a 50 Hz) | os programas calculam no máximo ~200 ciclos entre I/Os: com 750 nenhum seria interrompido no meio da conta. O 16 deixava a rodada dos slots 0..4 em ~11 min na placa, quase tudo recópia do HD (18 cargas); com 32, ~6,6 min e ainda 9 preempções |
+| Clock | **50 Hz** (`DivFreq.FREQ = 999999`, era ~5 kHz) | ver a troca acontecer na placa |
+| A instrução interrompida | **termina**; o `EPC` guarda o pc seguinte dela (o timer nunca dispara num I/O esperando o botão, então o `EPC` nunca é o próprio I/O) | nada a desfazer; o modo preso à instrução já garante o banco certo |
+| Quem salva o `EPC` na RAM (decidido em 2026-12-08) | **o SO, por software**: o hardware só segura o valor no registrador `epc`; o SO o copia com o builtin `lerEPC()` (vira `MFC0 $rf, 0`) para a sua tabela, antes de rodar outro processo. Descartado: o hardware gravar sozinho em `{secao, 1, 0}` (= base + 64) | o hardware saberia o endereço (o registrador `secao`), mas a RAM tem uma porta de escrita só, ocupada se a instrução interrompida for um `SW` (exigiria 2ª porta ou um ciclo extra); e o SO ainda precisaria de um builtin para ler o valor de volta. O builtin garante a instrução certa, e é como o MIPS faz (`mfc0`) |
+| Código na IRAM | **uma área só, em 896**: o SO recopia do HD ao trocar para um programa diferente | mantém o layout; custo ~2850 ciclos por troca (ver "Limite SO/usuário") |
+| Seção da RAM | **por programa** (k → k+1), como no menu | cada programa entra no máximo uma vez por rodada |
+| Interface | o SO pergunta o **modo** (com ou sem preempção) e **quais programas** | sem preempção: um depois do outro; com: round-robin |
+| Rodadas (decidido em 2026-12-08) | **uma só**: cada programa escolhido roda uma vez e o SO termina no `HALT` do fim do `main` (o SO do Marco 2 rodava em laço) | é o que a apresentação precisa; para rodar de novo, reset (KEY), que zera o pc mas não a RAM: o SO zera o `pcs` no começo e começa cada programa de uma área de contexto sempre zerada |
+| Fim de um programa (2026-12-08) | **sem o `output(999)`** do Marco 2: o LCD mostra "Terminou programa k" | o `OUTPUT` espera o KEY0: seria um aperto a cada programa que termina, no meio da rodada |
+| Escolha inválida (2026-12-08) | slot > 9, vazio (`lerHD(k * 128) == 0`) ou já escolhido: **ignorada**, e a mesma pergunta se repete | um slot repetido contaria duas vezes em `vivos` e o laço nunca terminaria |
+| Avisos na placa | **LEDR17** aceso = esperando o KEY0 (feito); **LCD** como menu e mostrando o programa que está rodando (feito em 2026-12-08: instrução própria `LCD rs, imm` e builtin `mostrarLcd(frase, numero)`, com 8 frases gravadas no `LCD.v`; descartado o `output(código)` do processador-main, porque o nosso `OUTPUT` espera o KEY0) | ver de quem é a vez de responder e a troca de contexto acontecendo; sem gastar `OUTPUT` nem apertos |
+
+**Custo do tempo a 50 Hz** (20 ms por ciclo): carregar o `areaTriangulo` pelo SO (~700 ciclos) leva
+~14 s; recopiar o maior programa (~2850 ciclos), ~57 s. Com uma área só, toda troca entre programas
+diferentes paga essa recópia contra 16 ciclos (0,32 s) de programa. Se ficar lento demais, as
+saídas que não mexem no timer são: 4 programas residentes (SO em 0..511, a troca custa só o
+contexto) ou um clock selecionável pela SW17 (rápido para carregar, lento para mostrar a troca).
+
+**Por que instruções e não ciclos** (2026-12-06). Contando ciclos com a espera de I/O, com quantum 16, o processo
+fica 16 ciclos com a CPU e perde a vez, mesmo esperando o botão: o `EPC` é o próprio `INPUT`, que é
+refeito na volta, então nada se corrompe. Mas a pessoa leva ~1 s para responder, e o aperto cai em
+quem estiver na CPU naquele instante: no processo certo, em outro processo esperando I/O (que lê as
+chaves no lugar dele) ou no SO (perdido). Diminuir o clock não resolve sem tornar a recópia
+inviável, e aumentar o quantum tira a preempção do meio da conta. Contar **instruções executadas**
+resolve: o I/O esperando não termina, então não conta, e o processo fica com a CPU até o aperto.
+Travar o clock na espera daria o mesmo efeito, mas a detecção do botão roda no próprio `clk` (a CPU
+nunca destravaria) e desligar clock com lógica é má prática em FPGA; o contador simplesmente não
+incrementa. Um LED (LEDR17) mostra quando o processador espera o KEY0.
 
 ### O que entra
 
 | | Por quê | Onde |
 |---|---|---|
-| **Timer** | contador que só conta em modo usuário e recomeça a cada `executar`; no quantum, volta ao SO | `ProgramCounter.v`/novo |
-| **`EPC`** | o pc em que o programa parou (a próxima instrução que ele executaria). O `$ra` do programa não serve: ele não executou nada | `ProgramCounter.v` |
-| **`CAUSA`** | 1 = terminou (`HALT`), 2 = timer. As duas voltam para o mesmo lugar | `ProgramCounter.v` |
-| **Builtins `lerEPC()`, `lerCausa()`** | o SO lê os dois pela entrada H do `MUX8` (livre) | `CPU.v`, compilador |
+| ✅ **Timer** | `ciclos_prog` conta as instruções de programa executadas (não a espera do botão, `esperando_io`) e zera quando o SO roda; na instrução que completa o quantum (`timer`), ela termina e o PC salta para o `$ra` do SO. Registrador `quantum` escrito por `QUANTUM rs` (`101000`, só no SO) | `Timer.v` (módulo próprio desde 2026-12-06; o `CPU.v` decodifica o `QUANTUM` e instancia) |
+| ✅ **`EPC`** | o pc em que o programa parou: o `proximo` do `ProgramCounter` (alvo do salto ou desvio, ou `pc+1`; o timer não dispara num I/O esperando o botão). O `$ra` do programa não serve: ele não executou nada | `ProgramCounter.v` |
+| ✅ **`CAUSA`** | 1 = terminou (`HALT`), 2 = timer. As duas voltam para o mesmo lugar; o `HALT` ganha se coincidirem | `ProgramCounter.v` |
+| ✅ **`$ra` do SO lido direto** | a volta (HALT e timer) lê o `regs[63]` por uma saída própria do banco (`leituraRA_SO`): a instrução interrompida pode estar usando a porta do `rs`, que o `HALT` usava | `Registradores.v`, `CPU.v` |
+| ✅ **`lerEPC()`, `lerCausa()`** | hardware: `MFC0 rt, imm` (`101001`), pela entrada H do `MUX8`. Builtins (2026-12-08): `MFC0 $rf, 0` e `MFC0 $rf, 1` | `CPU.v`, `Controle.v`, `assembler.c` |
+| ✅ **`definirQuantum(n)`** | hardware (`QUANTUM`). Builtin (2026-12-08): `QUANTUM reg`, constante por `$aux` | `CPU.v`, `assembler.c` |
 | ✅ **Bit 5 do banco no SO** (no lugar de `SWU`/`LWU`, decidido em 2026-11-04) | no SO, `{modo_so & ~campo[5], campo[4:0]}`: os números 32..63 alcançam `regs[0..31]`, o banco do programa. Nenhum opcode novo, e o SO pode usar qualquer instrução sobre os registradores do programa. No programa o bit 5 é ignorado. Testado pelo `sim/probes/contexto.bin` | `CPU.v` |
-| **Builtins `salvaContexto(e)`, `restauraContexto(e)`** | expandem em 31 `SW`/`LW` com os registradores 33..63 (= 1..31 do programa; o `$zero` não precisa), o registrador r em `e + r`. O número do registrador vai na instrução, então não dá para fazer em laço no C- | compilador |
-| **`JALR` funcionando (H-09)** | `executar(pcs[p])` tem destino em registrador e precisa gravar o `$ra` do SO | `Controle.v`, compilador |
-| **Seção da RAM por processo** | ✅ hardware: registrador `secao` (4 bits, liga em 1) e instrução `SECAO rs` (`100111`, só no SO) no lugar do `4'd1` do item 9. Falta o builtin `definirSecao(s)`; o SO passa a seção já calculada (programa k → seção k+1) | `CPU.v`, `Controle.v`, compilador |
-| **Contexto zerado na carga** | o preâmbulo dos programas é `ADDI $sp,$sp,0` (`assembler.c:369`), que só funciona com o `$sp` começando em 0. Ao carregar um programa, o SO zera as 32 palavras do contexto e grava o `pc` inicial: o primeiro `restauraContexto` põe os registradores em 0. Sem mudança no compilador, e a primeira entrada vira igual a uma retomada | `so.txt` |
-| **Tabela de processos** | no SO, em C- | `so.txt` |
+| ✅ **Builtins `salvaContexto(e)`, `restauraContexto(e)`** (item 15) | expandem em 31 `SW`/`LW` com os registradores 33..63 (= 1..31 do programa; o `$zero` não precisa), o registrador r em `e + r`. O número do registrador vai na instrução, então não dá para fazer em laço no C- | compilador |
+| ✅ **`JALR` funcionando (H-09)** | hardware (2026-12-06): `executar(pcs[p])` tem destino em registrador e precisa gravar o `$ra` do SO. O compilador gera `JALR` desde 2026-12-08 (antes, `JR`) | `Controle.v`, `assembler.c` |
+| **Seção da RAM por processo** | ✅ hardware: registrador `secao` (4 bits, liga em 1) e instrução `SECAO rs` (`100111`, só no SO) no lugar do `4'd1` do item 9. Builtin `definirSecao(s)` feito (item 15); o SO passa a seção já calculada (programa k → seção k+1) | `CPU.v`, `Controle.v`, compilador |
+| ✅ **Contexto zerado na carga** | o preâmbulo dos programas é `ADDI $sp,$sp,0` (`assembler.c:368`), que só funciona com o `$sp` começando em 0. ⚠️ O plano antigo dizia "o SO zera as 32 palavras do contexto", mas o C- não escreve num endereço escolhido (só os builtins de contexto alcançam o contexto). **Decidido em 2026-12-08:** na primeira entrada (`pcs[k] == 896`) o SO faz `restauraContexto` de uma área que nunca é escrita e fica zerada, a do contexto da seção 15 (`1984`, fora das seções 1..10 dos programas); nas retomadas, do contexto do próprio processo. A área do próprio processo pode ter restos de uma execução anterior (o `salvaContexto` escreve nela e o reset não zera a RAM): os restos só deslocam a pilha, o que funcionou num teste de duas rodadas, mas pode encostar nas globais. Alternativas descartadas: o preâmbulo absoluto (`ADDI $sp,$zero,0`, muda o compilador e todos os `.bin`) e um builtin `zeraRegistradores()` | `so.c` |
+| ✅ **Tabela de processos** | **decidido em 2026-12-08:** um vetor global `pcs[10]`, indexado pelo **slot k do HD** (o programa k; cada programa entra no máximo uma vez por rodada, e o índice já diz qual slot recopiar). `pcs[k]` guarda o **pc absoluto**: `0` = não roda (não escolhido ou já terminou; o 0 é o começo do SO, nunca um pc de programa), `896` = escolhido e ainda não começou, outro valor = onde parou (o `EPC`). `HALT` (`CAUSA` 1) → `pcs[k] = 0` e `vivos` diminui; timer (`CAUSA` 2) → `pcs[k] = lerEPC()`. Sem vetor `vivo[]`: o 0 já marca quem terminou, e um contador `vivos` diz quando acabar. A RAM liga zerada, mas o reset não a zera, então o SO zera o vetor no começo | `so.c` |
 
 ### Como o SO usa isso
 
+O laço do `../Compiladores/entradas/so.c` (✅ escrito em 2026-12-08, 376 instruções):
+
 ```c
-while (1) {
-    p = proximo(p);
-    restauraContexto(sec[p] + 64);    /* registradores 1..31; sec[p] = 128*(p+1) */
-    definirSecao(p);                  /* proc_atual = p */
-    executar(pcs[p]);                 /* JALR: volta aqui no HALT ou no timer */
-    if (lerCausa() == 1) vivo[p] = 0;           /* terminou */
-    else {
-        salvaContexto(sec[p] + 64);             /* preemptado: guarda os registradores */
-        pcs[p] = lerEPC();                      /* e onde parou */
+while (vivos > 0) {
+    if (pcs[k] != 0) {                          /* 0 = não roda */
+        if (k != atual) {
+            mostrarLcd(3, k);                   /* Carregando do HD, programa k */
+            carrega(k);                         /* recopia o slot k do HD */
+            atual = k;
+        }
+        base = k * s;                           /* s = 128 (B-03: não multiplicar pelo literal) */
+        definirSecao(k + 1);
+        if (pcs[k] == 896) restauraContexto(1984);      /* começa: área sempre zerada */
+        else restauraContexto(base + 192);              /* continua: os registradores dele */
+        mostrarLcd(4, k);                       /* Rodando, programa k */
+        executar(pcs[k]);                       /* JALR: volta aqui no HALT ou no timer */
+        causa = lerCausa();
+        if (causa == 1) {                       /* terminou */
+            mostrarLcd(6, k);
+            pcs[k] = 0;
+            vivos = vivos - 1;
+        } else {                                /* o timer tirou */
+            mostrarLcd(5, k);
+            salvaContexto(base + 192);          /* guarda os registradores */
+            pcs[k] = lerEPC();                  /* e onde parou */
+        }
     }
+    k = k + 1;
+    if (k == 10) k = 0;
 }
+mostrarLcd(7, 0);                               /* Fim da rodada; o main acaba no HALT */
 ```
 
-**Custo:** ~65 instruções por troca (31 salvas, 31 restauradas, controle). O quantum precisa ser bem
-maior, por volta de 500 ciclos, ou o processador passa mais tempo trocando do que executando.
+Antes do laço, o menu: zera o `pcs`, pergunta o modo, quantos e quais (validando cada escolha) e faz
+`definirQuantum(32)` ou `definirQuantum(0)`.
+
+**Custo:** ~65 instruções por troca (31 salvas, 31 restauradas, controle), mais a recópia do código
+quando o próximo processo é outro programa (decisão de 2026-12-06: uma área só, em 896).
+
+**Memória do SO, medida em 2026-12-08.** Um rascunho completo do SO acima (menu com modo, quantos
+programas e quais; `pcs[10]`; função `carrega`; os builtins que faltam trocados por substitutos que
+também devolvem em `$rf`) compilou em **352 instruções** (de 896) e rodou na simulação o `imprime21`
+e o `contador` pelo HD, até o fim, com o `JR` do `executar` trocado à mão por `JALR`. Um testbench
+instrumentado registrou todo endereço que o SO escreveu: **0..19** (11 locais do `main` + o quadro
+da `carrega`, 9) e **53..63** (o `pcs`: 10 posições + o endereço-base do vetor, no 63). São **31 das
+64 palavras**, com **33 livres** entre a pilha e as globais. O SO do menu do Marco 2 usava 0..7. A
+preempção não muda esse número: o SO nunca é interrompido, então a pilha dele não cresce, e o
+`salvaContexto` escreve no contexto de cada processo (`base + 192`), fora da seção do SO. ⚠️ O
+compilador não avisa se pilha e globais se encontrarem: refazer a medição a cada mudança no
+`so.c`. **Remedido com o `so.c` real (2026-12-08)**, no `menu 1 3 3 5 7 5 10`: o SO escreveu em
+**0..18** (10 locais do `main` + o quadro da `carrega`) e **53..63** (o `pcs`), **30 das 64
+palavras**, 34 livres.
+
+**O mesmo rascunho com os builtins reais (2026-12-08).** Com `lerEPC`, `lerCausa` e
+`definirQuantum` no compilador e o `executar` gerando `JALR`, o rascunho compilou em **350
+instruções** e rodou com preempção (modo 1, quantum 16) o `contador`, o `factorial` e o
+`fibonacciI` (slots 3, 5 e 7; entradas `1 3 3 7 5 5 10`): **23 preempções**, recópia do código a
+cada troca de programa, e os resultados certos, `5 4 3 2 1`, `120` (o `factorial` é recursivo,
+com a pilha na seção dele) e `55`, cada um seguido do `999` do SO; 45342 ciclos. Os 10 programas e o
+`so.bin` compilam idênticos aos `binarios/`.
+
+**O `so.c` real, troca por troca (2026-12-08).** O `sim/run.sh trocas` roda o SO com 5 programas e
+um verificador no testbench (`+trocas`, `CLAUDE.md` §2) que fotografa o programa em cada
+interrupção (32 registradores, 64 dados da seção, EPC) e confere a foto quando o SO o retoma.
+Quantum 32 (o do `so.c` desde 2026-12-08): 20 interrupções; 16: 42; 7: 100; 3: 236; 1: 712 (toda instrução de programa). Todas as
+retomadas conferem, nenhum erro, e as saídas dos 5 programas são as do modo sem preempção. O
+verificador acusa os dois defeitos plantados para testá-lo (sem `restauraContexto` na volta; EPC + 1).
+
+**O rascunho com o LCD (2026-12-08).** Com `mostrarLcd` antes de cada pergunta do menu (frases 0, 1,
+2), antes da recópia (3, "Carregando do HD"), antes do `executar` (4, "Rodando"), na volta pelo timer
+(5) e pelo `HALT` (6), e no fim da rodada (7), o rascunho compilou em **367 instruções** e repetiu a
+execução acima (`5..1`, `120`, `55`, 23 preempções), com 82 pedidos ao LCD. Na simulação só parte
+deles vira tela (a CPU simulada é ~1 milhão de vezes mais rápida que na placa e o LCD mostra o
+último pedido); as 8 frases foram conferidas uma a uma pelo `sim/run.sh lcd`. O módulo, as frases e
+os pinos estão no `CLAUDE.md` §6.
+
+**Hardware validado em 2026-12-06** (`sim/probes/preempcao.py`). O SO roda um programa em fatias
+de `q` instruções: a cada volta lê a `CAUSA`; se foi o timer, lê o `EPC` e retoma com `JALR`; se foi o
+`HALT`, mostra o resultado. O programa passa por `ADDI`, `ADD`, `SUBI`, `BEQ` tomado e não tomado,
+`J`, `SW`, `JAL`, `LW`, `JR` e um `OUTPUT`. Nas quatro variantes o resultado é o mesmo de rodar sem
+preempção (`15, 15, 7`, e nenhum salto para o lugar errado): `q0` sem interrupção; `q1` passo a
+passo, 29 interrupções, uma por instrução, com o `EPC` certo em cada salto (`J` → alvo, `JAL` → alvo
+e `$ra` gravado, `JR` → registrador, `BEQ` → alvo ou seguinte, `OUTPUT` → seguinte, depois do
+aperto); `q3` 9 interrupções; `q29` o `OUTPUT` é a 29ª instrução e o timer espera ele completar
+(`EPC` = o `HALT`), nunca troca no meio da espera do botão. Na primeira versão, contando ciclos, o
+`q29` pegava o timer no meio da espera (o `EPC` era o próprio `OUTPUT`, refeito na volta). Com quantum 0 a bateria inteira (393 linhas: 10 programas sozinhos, 10 pelo SO,
+o menu e os probes) ficou idêntica ao commit anterior.
 
 ### Mapa da RAM (decidido em 2026-11-03; o item 9 já usa)
 
@@ -338,9 +449,9 @@ só o SO alcança.
 
 ```
 [   0 ..   63]   SO: variáveis (o compilador gera o SO como qualquer programa)
-[  64 ..  127]   SO: livre (tabela de processos)
+[  64 ..  127]   SO: livre (o C- do SO só alcança 0..63; a tabela `pcs[10]` fica nas globais, 53..63)
 [ 128 ..  191]   processo 0: dados          ← o que o programa vê como 0..63
-[ 192 ..  223]   processo 0: contexto: +0 (192) o pc, +r (192+r) o registrador r, r = 1..31
+[ 192 ..  223]   processo 0: contexto: +0 (192) livre (o pc fica no `pcs[k]` do SO), +r (192+r) o registrador r, r = 1..31
 [ 224 ..  255]   processo 0: livre (estado, slot do HD…)
 [ 256 ..  383]   processo 1
 ...
@@ -350,11 +461,13 @@ só o SO alcança.
 
 Três condições, que o item 9 já cumpre para a seção 1:
 
-1. **O endereço do programa é montado, não somado sem corte:** `{seção, 0, endereço[5:0]}`. O corte em
+1. **O endereço do programa é cortado antes de somar a seção:** `seção * 128 + endereço[5:0]`. O corte em
    6 bits vem antes da seção, então um endereço fora do normal (índice errado, pilha estourada) dá a
    volta dentro dos 64 do próprio programa — nunca alcança o contexto nem outra seção.
 2. **Só o SO escreve no contexto:** em modo SO o endereço é físico (11 bits); os números 32..63 (banco do programa) só existem no SO.
-3. **Processo novo começa limpo:** o SO zera o contexto ao carregar o programa.
+3. **Processo novo começa limpo:** os registradores do programa começam em 0. O C- não consegue
+   zerar o contexto; o SO faz `restauraContexto(1984)` na primeira entrada (decidido em 2026-12-08;
+   ver "Contexto zerado na carga" no Marco 3). A seção 15 fica reservada: nada escreve nela.
 
 Mesma ideia do projeto `Quartus-main` (contexto na seção do processo), com uma diferença: lá o
 contexto fica no **início** da seção (+0..+32), dentro do alcance do programa, e só a convenção de
@@ -370,9 +483,10 @@ usar endereços ≥ 33 o protege — com o nosso compilador (pilha no 0) o prime
 As duas voltam para o mesmo ponto (depois do `executar()`), porque o compilador de C- não tem como
 pôr código num endereço fixo; o SO distingue pela `CAUSA`.
 
-**Caso de borda que não é problema:** se o timer disparar exatamente no `HALT`, o programa é
-preemptado com o `EPC` apontando para o próprio `HALT`; ao ser retomado ele re-executa e termina
-normalmente. **`HALT` é idempotente**, então qualquer prioridade funciona.
+**Caso de borda: o timer dispara exatamente no `HALT`.** O `HALT` ganha (`ProgramCounter.v:67-84`,
+o ramo do `halt` vem antes do `timer`): `CAUSA` = 1 e o processo termina, sem ser preemptado.
+Qualquer prioridade funcionaria, porque o `HALT` é idempotente: com o timer na frente, o `EPC`
+apontaria para o próprio `HALT`, que seria refeito na retomada.
 
 ---
 
@@ -383,8 +497,10 @@ normalmente. **`HALT` é idempotente**, então qualquer prioridade funciona.
 entre 250 e 300 instruções) e o Marco 2 não muda de forma. O custo aparece com a preempção: só cabe
 um programa na IRAM, então a cada troca entre programas diferentes o SO recopia o código do HD
 (swapping). Medido no `so+buscaArray` (2958 ciclos, dos quais 108 do programa): ~2850 ciclos para
-copiar 80 instruções, ~35 por instrução — ~0,6 s a ~5 kHz, contra ~65 ciclos para salvar e restaurar
-o contexto. O quantum teria de ser de milhares de ciclos. Atenuante: pular a cópia quando o próximo
+copiar 80 instruções, ~35 por instrução — ~0,6 s a ~5 kHz, ou ~57 s a 50 Hz (o clock desde
+2026-12-06) — contra ~65 ciclos para salvar e restaurar o contexto. Para a troca não dominar, o
+quantum teria de ser de milhares de ciclos; o quantum escolhido foi 32 (era 16; ver "As decisões do Marco 3"),
+aceitando trocas lentas e bem visíveis. Atenuante: pular a cópia quando o próximo
 processo é o mesmo programa já carregado. **Saída se ficar lento:** baixar o `LIMITE_USUARIO` para
 512 (4 lugares de 128, programas residentes) — só parâmetro e SO, o hardware já está com 10 bits.
 Com programas residentes em bases diferentes, `executar(base)` precisa do `JALR` (H-09).
